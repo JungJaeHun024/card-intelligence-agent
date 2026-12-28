@@ -124,7 +124,7 @@ class Tools:
             raise ToolError('not_analyzed', '2024년 주당 평균이 20건 이상인 이슈만 경보를 분석했다.')
         hits = [r for r in rows if r['week'][:10] >= '2024-12-30' and r['nb_limit'] != '' and r['complaints'] > r['nb_limit']]
         rule = next(r for r in self.store.table('m3/h4_rules.csv', 'python -m src.analysis') if r['rule'] == 'negative binomial')
-        return ([fact('2025년 평가 구간의 경보', len(hits), '회'), fact('규칙의 실제 초과율 (이슈 10개 전체)', rule['exceedance_2025'] * 100, '%'), fact('목표 초과율', 1, '%')],
+        return ([fact('2025년 평가 구간의 경보', len(hits), '회'), fact('경보를 분석한 전체 이슈', self.store.m3_results()['h4']['issues'], '개'), fact('전체 이슈에서 규칙의 실제 초과율', rule['exceedance_2025'] * 100, '%'), fact('목표 초과율', 1, '%')],
                 ['not_confirmed', 'not_calibrated'], {'alerts': [dict(week=r['week'][:10], complaints=r['complaints'], limit=r['nb_limit']) for r in hits]})
 
     def hypothesis_result(self, a):
