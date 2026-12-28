@@ -50,7 +50,7 @@ py -3.13 -m venv .venv
 - `src/quality.py`, `sql/phase1.sql`: 필드 프로파일, 정합성 점검, 기초 집계
 - `src/analysis.py`, `src/figures.py`: 통계분석과 그래프 (`requirements-analysis.txt` 필요)
 - `src/dashboard/`, `sql/dashboard.sql`: Plotly Dash 분석 화면 (`requirements-dashboard.txt` 필요)
-- `src/agent/`, `eval/`: 분석 Agent용 읽기 전용 도구, 평가 문항, 규칙 기반 기준선. 실행: `.venv\Scripts\python -m src.agent.evaluate` ([평가 계획과 결과](docs/M6_EVALUATION.md)). LLM 실행 계획 보기: `.venv\Scripts\python -m src.agent.live` (호출하지 않음)
+- `src/agent/`, `eval/`: 분석 Agent용 읽기 전용 도구, 평가 문항, 규칙 기반 기준선. 실행: `.venv\Scripts\python -m src.agent.evaluate` ([평가 계획과 결과](docs/M6_EVALUATION.md), [지표와 근거](docs/AI_EVALUATION_METHOD.md)). LLM 실행 계획 보기: `.venv\Scripts\python -m src.agent.live` (호출하지 않음)
 - `tests/`: 합성 데이터 기반 회귀 테스트와, 실제 데이터가 있을 때만 실행되는 대조 테스트
 - `legacy/`: 이전 V5 프로젝트 원본 ZIP 및 V3/V5 live 기록. 로컬 참고용이며 자동 공개 금지. V5 원본 README의 Live 미검증 설명은 이후 별도 수행한 `legacy/v5_live.zip`에 의해 갱신 대상이다.
 
