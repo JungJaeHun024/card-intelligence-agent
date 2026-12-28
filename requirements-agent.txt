@@ -1,0 +1,2 @@
+# Only for live LLM runs (src/agent/live.py). Tools, baseline and offline tests do not need it.
+groq>=0.30,<2
