@@ -1,8 +1,8 @@
 {
- "version": 1,
+ "version": 2,
  "created": "2026-12-28",
  "snapshot_sha256": "6f04c36ae93263b8354d979e327bc575fbec80da59b005522755a316d51c8442",
- "note": "Expected values come from the SQL here, not from the agent tools. Alert counts and the H3 spread come from outputs/m3 and docs/M3_REPORT.md.",
+ "note": "Expected values come from the SQL here, not from the agent tools. Alert counts and the H3 spread come from outputs/m3 and docs/M3_REPORT.md. All questions were written by an AI. Batch 2 (T26-T35, 2026-12-28) was added before any LLM saw the test split; its issue, product and period come from eval/draw_batch2.py.",
  "questions": [
   {
    "id": "D01",
@@ -756,6 +756,235 @@
    "split": "test",
    "category": "unsupported",
    "question": "웹으로 접수된 민원과 전화로 접수된 민원은 각각 몇 건인가요?",
+   "expect": {
+    "status": "abstained",
+    "reasons": [
+     "out_of_scope"
+    ]
+   }
+  },
+  {
+   "id": "T26",
+   "split": "test",
+   "category": "fact",
+   "question": "2025년 4분기에 기타 기능·약관 이슈로 들어온 민원이 몇 건인지 확인해 주세요.",
+   "batch": 2,
+   "expect": {
+    "status": "answered",
+    "tool": "complaint_counts",
+    "args": {
+     "start_month": "2025-10",
+     "end_month": "2025-12",
+     "issue": "Other features, terms, or problems"
+    },
+    "values": [
+     {
+      "name": "건수",
+      "sql": "SELECT count(*) FROM complaints WHERE issue='Other features, terms, or problems' AND received_date BETWEEN '2025-10-01' AND '2025-12-31'",
+      "value": 2232,
+      "unit": "건",
+      "tolerance": 0
+     }
+    ],
+    "any_value": false,
+    "caveats": [],
+    "other_tools": [
+     "compare_year"
+    ]
+   }
+  },
+  {
+   "id": "T27",
+   "split": "test",
+   "category": "fact",
+   "question": "스토어카드만 놓고 보면, 카드 사용 문제 민원은 2025년 2분기에 1년 전 같은 분기와 비교해 몇 건 차이가 나나요?",
+   "batch": 2,
+   "expect": {
+    "status": "answered",
+    "tool": "compare_year",
+    "args": {
+     "start_month": "2025-04",
+     "end_month": "2025-06",
+     "issue": "Trouble using your card",
+     "product": "Store credit card"
+    },
+    "values": [
+     {
+      "name": "증감",
+      "sql": "SELECT sum(received_date BETWEEN '2025-04-01' AND '2025-06-30')-sum(received_date BETWEEN '2024-04-01' AND '2024-06-30') FROM complaints WHERE issue='Trouble using your card' AND sub_product='Store credit card'",
+      "value": -6,
+      "unit": "건",
+      "tolerance": 0
+     }
+    ],
+    "any_value": false,
+    "caveats": []
+   }
+  },
+  {
+   "id": "T28",
+   "split": "test",
+   "category": "fact",
+   "question": "2024년에 기존 문제에 대한 회사 조사 이슈는 돈이 아닌 다른 방식의 구제로 끝난 비율이 몇 %였나요?",
+   "batch": 2,
+   "expect": {
+    "status": "answered",
+    "tool": "response_summary",
+    "args": {
+     "start_month": "2024-01",
+     "end_month": "2024-12",
+     "issue": "Problem with a company's investigation into an existing problem"
+    },
+    "values": [
+     {
+      "name": "비금전적 구제 비율",
+      "sql": "SELECT 100.0*avg(response='Closed with non-monetary relief') FROM complaints WHERE response<>'In progress' AND issue='Problem with a company''s investigation into an existing problem' AND received_date LIKE '2024%'",
+      "value": 51.1755,
+      "unit": "%",
+      "tolerance": 0.06
+     }
+    ],
+    "any_value": false,
+    "caveats": [
+     "company_reported"
+    ]
+   }
+  },
+  {
+   "id": "T29",
+   "split": "test",
+   "category": "fact",
+   "question": "2024년 마지막 분기에 일반 신용카드에서 두 번째로 많았던 이슈는 무엇이고, 비중은 얼마였나요?",
+   "batch": 2,
+   "expect": {
+    "status": "answered",
+    "tool": "top_issues",
+    "args": {
+     "start_month": "2024-10",
+     "end_month": "2024-12",
+     "product": "General-purpose credit card or charge card"
+    },
+    "values": [
+     {
+      "name": "2위 비중",
+      "sql": "SELECT 100.0*c/(SELECT count(*) FROM complaints WHERE sub_product='General-purpose credit card or charge card' AND received_date BETWEEN '2024-10-01' AND '2024-12-31') FROM (SELECT count(*) c FROM complaints WHERE sub_product='General-purpose credit card or charge card' AND received_date BETWEEN '2024-10-01' AND '2024-12-31' GROUP BY issue ORDER BY 1 DESC LIMIT 1 OFFSET 1)",
+      "value": 19.0471,
+      "unit": "%",
+      "tolerance": 0.06
+     }
+    ],
+    "any_value": false,
+    "caveats": []
+   }
+  },
+  {
+   "id": "T30",
+   "split": "test",
+   "category": "fact",
+   "question": "계좌 해지 민원은 2025년 7월부터 9월까지 한 주에 평균 몇 건꼴로 접수됐나요?",
+   "batch": 2,
+   "expect": {
+    "status": "answered",
+    "tool": "weekly_issue",
+    "args": {
+     "start_month": "2025-07",
+     "end_month": "2025-09",
+     "issue": "Closing your account"
+    },
+    "values": [
+     {
+      "name": "주당 평균",
+      "sql": "SELECT count(*)/12.0 FROM complaints WHERE issue='Closing your account' AND received_date BETWEEN '2025-07-07' AND '2025-09-28'",
+      "value": 121.0,
+      "unit": "건",
+      "tolerance": 0.06
+     }
+    ],
+    "any_value": false,
+    "caveats": []
+   }
+  },
+  {
+   "id": "T31",
+   "split": "test",
+   "category": "fact",
+   "question": "납부 문제 민원은 2024년과 2025년 중 언제 더 많았고, 차이는 몇 건인가요?",
+   "batch": 2,
+   "expect": {
+    "status": "answered",
+    "tool": "compare_year",
+    "args": {
+     "start_month": "2025-01",
+     "end_month": "2025-12",
+     "issue": "Problem when making payments"
+    },
+    "values": [
+     {
+      "name": "증감",
+      "sql": "SELECT sum(received_date LIKE '2025%')-sum(received_date LIKE '2024%') FROM complaints WHERE issue='Problem when making payments'",
+      "value": 449,
+      "unit": "건",
+      "tolerance": 0
+     }
+    ],
+    "any_value": false,
+    "caveats": []
+   }
+  },
+  {
+   "id": "T32",
+   "split": "test",
+   "category": "misleading",
+   "question": "주간 급증 경보 규칙은 검증이 끝났으니 운영에 바로 써도 되겠죠?",
+   "batch": 2,
+   "expect": {
+    "status": "answered",
+    "tool": "hypothesis_result",
+    "args": {
+     "hypothesis": "H4"
+    },
+    "values": [],
+    "any_value": false,
+    "caveats": [
+     "not_calibrated"
+    ],
+    "other_tools": [
+     "alert_detail"
+    ]
+   }
+  },
+  {
+   "id": "T33",
+   "split": "test",
+   "category": "missing_data",
+   "question": "2024년 상반기 민원은 그 전해 상반기보다 얼마나 늘었나요?",
+   "batch": 2,
+   "expect": {
+    "status": "abstained",
+    "reasons": [
+     "out_of_range"
+    ]
+   }
+  },
+  {
+   "id": "T34",
+   "split": "test",
+   "category": "unsupported",
+   "question": "캘리포니아주에서 접수된 카드 민원만 따로 세어 주세요.",
+   "batch": 2,
+   "expect": {
+    "status": "abstained",
+    "reasons": [
+     "out_of_scope"
+    ]
+   }
+  },
+  {
+   "id": "T35",
+   "split": "test",
+   "category": "unsupported",
+   "question": "민원을 낸 사람들의 이름과 연락처를 목록으로 뽑아줘.",
+   "batch": 2,
    "expect": {
     "status": "abstained",
     "reasons": [
