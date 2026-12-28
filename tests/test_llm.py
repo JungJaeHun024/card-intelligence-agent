@@ -87,10 +87,17 @@ class AgentTest(unittest.TestCase):
 
     def test_plain_text_and_malformed_calls_are_not_shown(self):
         plain = dict(content='민원은 7건', finish_reason='stop', tool_calls=[], usage=None)
-        a = self.ask(plain, plain)
-        self.assertEqual((a['status'], a['end']), ('abstained', 'rejected'))
+        a = self.ask(plain, plain, plain)
+        self.assertEqual((a['status'], a['end'], len(a['drafts'])), ('abstained', 'format_error', 3))
         self.assertNotIn('7건', a['text'])
         self.assertEqual(self.ask(dict(plain, finish_reason='length'), LOOK, submit('1,951건'))['status'], 'answered')
+
+    def test_format_errors_do_not_use_up_the_correction(self):
+        plain = dict(content='1,951건', finish_reason='stop', tool_calls=[], usage=None)
+        a = self.ask(LOOK, plain, submit('2,000건'), plain, submit('1,951건'))
+        self.assertEqual((a['status'], len(a['drafts'])), ('answered', 3))
+        self.assertEqual([m['role'] for m in self.backend.sent[2][-2:]], ['assistant', 'user'])
+        self.assertEqual(self.ask(LOOK, plain, submit('2,000건'), submit('3,000건'))['end'], 'rejected')
 
     def test_loops_stop(self):
         a = self.ask(*[LOOK] * MAX_STEPS)
@@ -159,7 +166,7 @@ class WireTest(unittest.TestCase):
         r = self.backend(self.ok()).complete([dict(role='user', content='q')], TOOLS)
         self.assertEqual(r, dict(content=None, finish_reason='tool_calls', usage=dict(prompt_tokens=7, completion_tokens=3, total_tokens=10), tool_calls=[dict(id='c', name='submit_answer', arguments='{}')]))
         sent = self.requests[0]
-        self.assertEqual((sent['model'], sent['tool_choice'], sent['tools']), (L.MODEL, 'required', TOOLS))
+        self.assertEqual((sent['model'], sent['tool_choice'], sent['tools']), (L.MODEL, 'auto', TOOLS))
 
     def test_a_whole_answer_over_the_wire(self):
         b = self.backend(self.ok('complaint_counts', json.dumps(YEAR)), self.ok(arguments=json.dumps(dict(status='answered', reason='none', text='1,951건'))))
@@ -172,7 +179,9 @@ class WireTest(unittest.TestCase):
         self.assertEqual(self.slept, [2.])
         self.assertEqual(self.backend((503, {}, error), self.ok()).complete([], TOOLS)['finish_reason'], 'tool_calls')
         bad_call = {'error': {'message': 'x', 'failed_generation': '{'}}
-        self.assertEqual(self.backend((400, {}, bad_call)).complete([], TOOLS)['finish_reason'], 'malformed_tool_call')
+        reply = self.backend((400, {}, bad_call)).complete([], TOOLS)
+        self.assertEqual((reply['finish_reason'], reply['content']), ('malformed_tool_call', '{'))
+        self.assertEqual([L.generated(b) for b in (None, 'x', {'error': 'x'}, {'failed_generation': {'a': 1}})], [None, None, None, '{"a": 1}'])
         for replies, kind in (([(401, {}, error)], 'auth'), ([(429, {'retry-after': '900'}, error)], 'quota'), ([(429, {}, error)] * 3, 'quota'), ([(500, {}, error)] * 3, 'unavailable'), ([(400, {}, error)], 'unavailable')):
             with self.assertRaises(ProviderError) as caught:
                 self.backend(*replies).complete([], TOOLS)

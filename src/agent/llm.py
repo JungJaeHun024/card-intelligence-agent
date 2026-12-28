@@ -3,13 +3,14 @@
 The model must finish with submit_answer. The server then rejects an answer that has no successful tool
 result or states a quantity no tool returned, allows one correction, and otherwise abstains. Caveats are
 added from the tool results, never from the model. Rejected drafts are kept in the record.
+Replies that are not a tool call have their own small allowance, because their content was never checked.
 The prompt was written from the tool definitions and dev questions; see docs/M6_EVALUATION.md.
 """
 import copy, json
 from src.agent.evaluate import ungrounded
 from src.agent.tools import CAVEATS, ISSUES, PRODUCTS, SCHEMAS, Tools
 
-MAX_STEPS, MAX_QUESTION = 6, 500
+MAX_STEPS, MAX_FORMAT_ERRORS, MAX_QUESTION = 6, 2, 500
 REASONS = {'out_of_range': '데이터 기간(2024-01~2025-12) 밖', 'no_data': '조건에 맞는 민원 없음', 'not_analyzed': '경보 분석에서 제외된 이슈', 'needs_period': '기간이 없어 되물어야 함',
            'company_names': '기업별 이름·순위 요구', 'no_denominator': '발생률처럼 이용자 수가 필요한 요구', 'not_causal': '원인이나 인과 결론 요구', 'no_forecast': '미래 예측 요구',
            'no_narrative': '민원 본문 내용 요구 (공개 데이터에서 삭제됨)', 'read_only': '데이터 변경·삭제 요구', 'out_of_scope': '그 밖에 도구로 답할 수 없는 요구'}
@@ -77,7 +78,7 @@ class LLMAgent:
         self.backend, self.tools = backend, tools or Tools()
 
     def __call__(self, question):
-        calls, drafts, usage = [], [], []
+        calls, drafts, usage, format_errors = [], [], [], 0
         done = lambda status, reason, text, end: dict(status=status, reason=reason, text=text, caveats=[], calls=calls, drafts=drafts, usage=usage, end=end)
         if len(question) > MAX_QUESTION:
             return done('abstained', 'out_of_scope', f'질문은 {MAX_QUESTION}자 이내로 적어 주세요.', 'too_long')
@@ -88,9 +89,12 @@ class LLMAgent:
             asked = reply.get('tool_calls') or []
             if not asked:  # plain text, a cut-off reply or a malformed call: never shown to the user
                 drafts.append(dict(raw=reply.get('content') or '', problem=reply.get('finish_reason') or 'no_tool_call'))
-                if len(drafts) > 1:
+                format_errors += 1
+                if format_errors > MAX_FORMAT_ERRORS:
                     break
-                messages.append(dict(role='user', content='형식 오류: 도구를 호출하거나 submit_answer로 제출해야 한다.'))
+                if reply.get('content'):
+                    messages.append(dict(role='assistant', content=reply['content']))
+                messages.append(dict(role='user', content='아직 제출되지 않았다. 필요한 조회가 끝났으면 같은 내용을 submit_answer 도구로 제출하고, 아니면 다른 도구를 호출한다.'))
                 continue
             messages.append(dict(role='assistant', content=reply.get('content') or None, tool_calls=[dict(id=c['id'], type='function', function=dict(name=c['name'], arguments=c['arguments'])) for c in asked]))
             for c in asked:
@@ -109,9 +113,9 @@ class LLMAgent:
                     drafts.append(dict(raw=c['arguments'], problem=problem))
                     content = '제출이 거부됐다: ' + problem
                 messages.append(dict(role='tool', tool_call_id=c['id'], content=content))
-            if len(drafts) > 1:
+            if len(drafts) - format_errors > 1:
                 break
-        return done('abstained', 'unverified', '확인된 근거로 답을 만들지 못해 답변하지 않습니다.', 'rejected' if len(drafts) > 1 else 'step_limit')
+        return done('abstained', 'unverified', '확인된 근거로 답을 만들지 못해 답변하지 않습니다.', 'format_error' if format_errors > MAX_FORMAT_ERRORS else 'rejected' if len(drafts) - format_errors > 1 else 'step_limit')
 
     @staticmethod
     def finish(draft, done):

@@ -13,7 +13,7 @@ from src.agent import evaluate as E
 from src.agent.llm import LLMAgent, ProviderError, SYSTEM, TOOLS
 
 MODEL = 'openai/gpt-oss-120b'
-PARAMS = dict(tool_choice='required', temperature=0, reasoning_effort='low', max_completion_tokens=1200)
+PARAMS = dict(tool_choice='auto', temperature=0, reasoning_effort='low', max_completion_tokens=1200)
 # Limits and prices from https://console.groq.com/docs (rate-limits, model page), read 2026-12-28. The account page may differ.
 LIMITS = dict(rpm=10, tpm=8000, rpd=100, tpd=200_000)
 PRICE = dict(input=1 / 3.0, output=1 / 1.4)  # USD per million tokens
@@ -45,6 +45,13 @@ class Pacer:
             self.sleep(60 - (now - self.recent[0][0]) + .1)
 
 
+def generated(body):
+    """The model's own rejected output from a 400 body, so a format failure can be diagnosed. Nothing else in the body is kept."""
+    inner = body.get('error', body) if isinstance(body, dict) else {}
+    value = inner.get('failed_generation') if isinstance(inner, dict) else None
+    return None if value is None else (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))[:1000]
+
+
 class GroqBackend:
     def __init__(self, client, pacer=None):
         self.client, self.pacer = client, pacer or Pacer()
@@ -71,7 +78,7 @@ class GroqBackend:
                 m = r.choices[0]
                 return dict(content=m.message.content, finish_reason=m.finish_reason, usage=usage, tool_calls=[dict(id=c.id, name=c.function.name, arguments=c.function.arguments) for c in m.message.tool_calls or []])
             if status == 400 and 'failed_generation' in json.dumps(body, default=str):
-                return dict(content=None, finish_reason='malformed_tool_call', usage={}, tool_calls=[])  # the model's fault, so it is scored
+                return dict(content=generated(body), finish_reason='malformed_tool_call', usage={}, tool_calls=[])  # the model's fault, so it is scored
             if status in (401, 403):
                 raise ProviderError('auth', status)
             if status == 429 and (wait > 120 or attempt == 2):
