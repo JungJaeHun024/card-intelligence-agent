@@ -91,6 +91,34 @@ class SyntheticDashboardTest(unittest.TestCase):
         self.assertIn('화면을 만들지 못했습니다', page)
         self.assertNotIn('secret', page)
 
+    def test_ask_page_and_failures(self):
+        from src.agent.llm import ProviderError
+        self.assertIn('꺼져 있습니다', text(D.ask_page(None)))
+        turn = dict(question='그럼 2024년은?', understood='2024년 민원은?', status='answered', reason=None, text='답', calls=[dict(name='complaint_counts', args={'start_month': '2024-01'}, ok=True, facts=[dict(name='민원', value=1951, unit='건')])])
+        shown = text(D.turn_view(turn))
+        for part in ('그럼 2024년은?', '이렇게 이해했습니다: 2024년 민원은?', '1,951건', '2024-01'):
+            self.assertIn(part, shown)
+        self.assertIn('답변하지 않음 · 미래 예측 요구', text(D.turn_view(dict(turn, status='abstained', reason='no_forecast', calls=[]))))
+
+        self.assertNotIn('답변하지 않음', text(D.turn_view(dict(turn, status='abstained', reason='needs_period', calls=[]))))
+        self.assertIn('안녕하세요', text(D.ask_page(True)))
+        self.assertIn('1,951건', text(D.ask_page(True, [turn])))
+
+        class Chat:
+            def ask(self, question, turns):
+                if isinstance(turn_or_error, Exception):
+                    raise turn_or_error
+                return turn_or_error
+        turn_or_error = turn
+        self.assertEqual(D.answer(Chat(), '질문', [turn]), ([turn, turn], D.no_update, ''))
+        self.assertIs(D.answer(Chat(), ' ', None)[0], D.no_update)
+        turn_or_error = ProviderError('quota')
+        self.assertEqual(D.answer(Chat(), '질문', None)[1:], ('질문', D.FAILURES['quota']))
+        turn_or_error = RuntimeError('secret key')
+        with self.assertLogs(level='ERROR') as log:
+            self.assertNotIn('secret', D.answer(Chat(), '질문', None)[2])
+        self.assertNotIn('secret', str(log.output))
+
     def test_read_only(self):
         import sqlite3
         from unittest import mock

@@ -1,11 +1,12 @@
 """Analyst dashboard for real CFPB complaints. Local use only: python -m src.dashboard.app"""
 import argparse, logging, textwrap
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, dcc, html
+from dash import Dash, Input, Output, State, dcc, html, no_update
+from src.agent.llm import MAX_QUESTION, REASONS, ProviderError
 from src.dashboard.data import DataMissing, Store, period, year_before
 
 BLUE, ORANGE, QUIET, INK, MUTED, GRID = '#257de0', '#f47230', '#a8a8a8', '#191919', '#5f6670', '#e6e8ec'
-PAGES = [('/', '개요'), ('/issues', '이슈 탐색'), ('/statistics', '통계분석'), ('/quality', '데이터 품질'), ('/ai', 'AI 평가')]
+PAGES = [('/', '개요'), ('/issues', '이슈 탐색'), ('/statistics', '통계분석'), ('/quality', '데이터 품질'), ('/ask', 'AI와 대화'), ('/ai', 'AI 평가')]
 FILTERS = {'/': {'period', 'product'}, '/issues': {'period', 'product', 'issue'}, '/statistics': {'issue'}}
 CHECK_NAMES = {
     'duplicate complaint IDs': '민원 ID 중복', 'non-numeric complaint IDs': '숫자가 아닌 민원 ID', 'invalid received date': '잘못된 접수일',
@@ -271,6 +272,60 @@ def ai(store, first, last, product, issue):
                  note='통과는 미리 정한 자동 조건을 만족했다는 뜻이며 답변의 정확도가 아닙니다. 일부 시나리오는 LLM 없이 규칙으로 처리됩니다. 두 버전은 호출 제한 방식이 달라 시간 차이를 성능 향상으로 볼 수 없습니다.')]
 
 
+# --- questions to the agent ----------------------------------------------------------------------
+
+TOOL_NAMES = {'complaint_counts': '민원 건수', 'top_issues': '이슈 순위', 'compare_year': '전년 비교', 'weekly_issue': '주별 추이', 'response_summary': '기업 응답', 'alert_detail': '경보 내역', 'hypothesis_result': '가설 검정 결과', 'data_status': '데이터 상태'}
+FAILURES = {'quota': '무료 사용 한도에 도달했습니다. 한도가 풀린 뒤 다시 질문하세요.', 'auth': 'API 키를 확인하지 못했습니다. 키를 다시 입력하고 화면을 다시 실행하세요.'}
+
+
+def ask_page(live, turns=()):
+    lead = heading('AI와 대화', '2024~2025년 신용카드 민원 데이터에 대해 대화합니다. 앞에서 나눈 내용을 이어서 말해도 됩니다.')
+    if not live:
+        return [lead, message('AI 대화가 꺼져 있습니다', 'GROQ_API_KEY를 입력한 터미널에서 python -m src.dashboard.app --live로 실행하면 켜집니다. 질문할 때마다 무료 사용 한도를 씁니다.')]
+    return [lead, dcc.Store(id='pending'), html.Div([
+        html.Div(transcript(turns), id='transcript', **{'aria-live': 'polite'}),
+        html.Div([html.Div(id='pending-text', className='bubble mine'), html.Div('답변을 쓰고 있습니다… 무료 한도의 분당 제한 때문에 1분 넘게 걸릴 수 있습니다.', className='bubble note', role='status')], id='waiting', hidden=True)], className='chat', id='chat'),
+            html.P(id='ask-error', className='ask-error', role='alert'),
+            html.Div([html.Label('메시지', htmlFor='question', className='hidden-label'), dcc.Input(id='question', type='text', value='', maxLength=MAX_QUESTION, placeholder='메시지를 입력하세요', autoComplete='off'),
+                      html.Button('보내기', id='send', n_clicks=0), html.Button('새 대화', id='reset', n_clicks=0, className='plain')], className='ask'),
+            html.P('대화 내용과 집계 결과가 Groq의 AI 모델로 전송됩니다. 개인정보를 입력하지 마세요. 앞 대화를 이어받는 기능은 아직 정식으로 평가하지 않았습니다.', className='note')]
+
+
+GREETING = '안녕하세요. 카드 민원 데이터에 대해 물어보세요.\n예: 2025년 민원 중 수수료·이자 이슈의 비중은 얼마인가요?\n답을 들은 뒤 "그럼 2024년은?"처럼 이어서 말해도 됩니다.'
+
+
+def transcript(turns):
+    return [html.Div(GREETING, className='bubble'), *(turn_view(t) for t in turns or [])]
+
+
+def turn_view(turn):
+    refused = turn['status'] != 'answered' and turn['reason'] != 'needs_period'  # asking back is part of the conversation
+    reason = {'unverified': '근거를 확인하지 못함', 'unclear': '질문을 이해하지 못함'}.get(turn['reason']) or REASONS.get(turn['reason'], '')
+    body = []
+    if turn['understood'] != turn['question']:
+        body.append(html.P(f"이렇게 이해했습니다: {turn['understood']}", className='note'))
+    if refused:
+        body.append(html.P(f'답변하지 않음 · {reason}', className='refused'))
+    body.append(html.P(turn['text'], className='answer'))
+    rows = [dict(tool=TOOL_NAMES.get(c['name'], c['name']), args=', '.join(map(str, c['args'].values())) or '–', fact=f['name'], value=f"{f['value']:,}{f['unit']}") for c in turn['calls'] if c['ok'] for f in c['facts']]
+    if rows:
+        body.append(html.Details([html.Summary('근거 보기'), table(rows, [('tool', '조회', None), ('args', '조건', None), ('fact', '항목', None), ('value', '값', str)])]))
+    return html.Div([html.Div(turn['question'], className='bubble mine'), html.Div(body, className='bubble')])
+
+
+def answer(chat, question, turns):
+    """(turns, input text, error). A failure puts the message back in the box so it can be sent again."""
+    if not chat or not (question or '').strip():
+        return no_update, no_update, no_update
+    try:
+        return [*(turns or []), chat.ask(question, turns or [])], no_update, ''
+    except ProviderError as error:
+        return no_update, question, FAILURES.get(error.kind, 'AI 서비스에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.')
+    except Exception as error:  # only the type: messages could hold request details
+        logging.error('question failed: %s', type(error).__name__)
+        return no_update, question, '답변을 만드는 중 오류가 났습니다.'
+
+
 RENDER = {'/': overview, '/issues': explorer, '/statistics': statistics, '/quality': quality, '/ai': ai}
 
 
@@ -302,7 +357,8 @@ def months_between(first, last):
     return out
 
 
-def create_app(store=None):
+def create_app(store=None, chat=None):
+    """chat: a src.chat.Conversation, or None to keep questions to the AI switched off."""
     store = store or Store()
     try:
         b = store.query('bounds')[0]
@@ -313,23 +369,45 @@ def create_app(store=None):
     app = Dash(__name__, title='Card Intelligence', update_title=None, suppress_callback_exceptions=True)
     drop = lambda i, label, options, value, cls='', **kw: html.Div([html.Label(label, htmlFor=i), dcc.Dropdown(options, value, id=i, clearable=False, **kw)], id=f'{i}-box', className=cls)
     app.layout = html.Div([
-        dcc.Location(id='url'),
+        dcc.Location(id='url'), dcc.Store(id='turns', data=[]),
         html.Aside([html.P('Card Intelligence Platform', className='brand'), html.Nav(id='nav', **{'aria-label': '주 메뉴'})], className='side'),
         html.Main([html.Div([
             drop('first', '시작 월', months, months[-12:][0] if months else None), drop('last', '종료 월', months, months[-1] if months else None),
             drop('product', '카드 종류', [{'label': '전체', 'value': ''}] + [{'label': p, 'value': p} for p in products], '', 'mid', searchable=False),
             drop('issue', '이슈', issues, issues[0] if issues else None, 'wide')], className='filters', id='filters'),
-            dcc.Loading(html.Div(id='page'), type='dot', color=BLUE, delay_show=300)])], className='shell')
+            dcc.Loading(html.Div(id='page'), type='dot', color=BLUE, delay_show=300, target_components={'page': 'children'})])], className='shell')
 
-    @app.callback(Output('page', 'children'), Input('url', 'pathname'), Input('first', 'value'), Input('last', 'value'), Input('product', 'value'), Input('issue', 'value'))
-    def show(path, first, last, product, issue):
-        return render(store, path, first, last, product, issue)
+    @app.callback(Output('page', 'children'), Input('url', 'pathname'), Input('first', 'value'), Input('last', 'value'), Input('product', 'value'), Input('issue', 'value'), State('turns', 'data'))
+    def show(path, first, last, product, issue, turns):
+        return ask_page(chat, turns) if path == '/ask' else render(store, path, first, last, product, issue)
 
     @app.callback(Output('nav', 'children'), Output('first-box', 'hidden'), Output('last-box', 'hidden'), Output('product-box', 'hidden'), Output('issue-box', 'hidden'), Output('filters', 'hidden'), Input('url', 'pathname'))
     def frame(path):
         on = FILTERS.get(path, set())
         links = [dcc.Link(name, href=href, className='on' if href == path else '') for href, name in PAGES]
         return links, 'period' not in on, 'period' not in on, 'product' not in on, 'issue' not in on, not on
+
+    @app.callback(Output('pending', 'data'), Output('pending-text', 'children'), Output('question', 'value', allow_duplicate=True), Input('send', 'n_clicks'), Input('question', 'n_submit'), State('question', 'value'), prevent_initial_call=True)
+    def send(clicks, submits, question):
+        """Show the message at once; reply() below does the slow part."""
+        return (dict(text=question, n=[clicks, submits]), question, '') if (question or '').strip() else (no_update, no_update, no_update)
+
+    @app.callback(Output('turns', 'data'), Output('question', 'value'), Output('ask-error', 'children'), Input('pending', 'data'), State('turns', 'data'),
+                  running=[(Output('send', 'disabled'), True, False), (Output('reset', 'disabled'), True, False), (Output('question', 'disabled'), True, False), (Output('waiting', 'hidden'), False, True)], prevent_initial_call=True)
+    def reply(pending, turns):
+        return answer(chat, (pending or {}).get('text'), turns)
+
+    @app.callback(Output('turns', 'data', allow_duplicate=True), Input('reset', 'n_clicks'), prevent_initial_call=True)
+    def reset(clicks):
+        return [] if clicks else no_update
+
+    @app.callback(Output('transcript', 'children'), Input('turns', 'data'), prevent_initial_call=True)
+    def redraw(turns):
+        return transcript(turns)
+
+    # keep the newest message in view
+    app.clientside_callback("function(){setTimeout(function(){var c=document.getElementById('chat');if(c){c.scrollTop=c.scrollHeight;}},50);return window.dash_clientside.no_update;}",
+                            Output('chat', 'title'), Input('transcript', 'children'), Input('pending-text', 'children'))
     return app
 
 
@@ -337,8 +415,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port', type=int, default=8050)
     p.add_argument('--db', default='data/complaints.db')
+    p.add_argument('--live', action='store_true', help='allow questions to the AI; needs GROQ_API_KEY and uses its quota')
     a = p.parse_args()
-    create_app(Store(a.db)).run(host='127.0.0.1', port=a.port, debug=False)
+    store, chat = Store(a.db), None
+    if a.live:
+        from src.agent.live import GroqBackend
+        from src.agent.llm import LLMAgent
+        from src.agent.tools import Tools
+        from src.chat import Conversation
+        backend = GroqBackend.from_environment()
+        chat = Conversation(LLMAgent(backend, Tools(store)), backend)
+    create_app(store, chat).run(host='127.0.0.1', port=a.port, debug=False)
 
 
 if __name__ == '__main__':
