@@ -50,6 +50,7 @@ py -3.13 -m venv .venv
 - `src/quality.py`, `sql/phase1.sql`: 필드 프로파일, 정합성 점검, 기초 집계
 - `src/analysis.py`, `src/figures.py`: 통계분석과 그래프 (`requirements-analysis.txt` 필요)
 - `src/dashboard/`, `sql/dashboard.sql`: Plotly Dash 분석 화면 (`requirements-dashboard.txt` 필요)
+- `src/agent/`, `eval/`: 분석 Agent용 읽기 전용 도구, 평가 문항, 규칙 기반 기준선. 실행: `.venv\Scripts\python -m src.agent.evaluate` ([평가 계획과 결과](docs/M6_EVALUATION.md))
 - `tests/`: 합성 데이터 기반 회귀 테스트와, 실제 데이터가 있을 때만 실행되는 대조 테스트
 - `legacy/`: 이전 V5 프로젝트 원본 ZIP 및 V3/V5 live 기록. 로컬 참고용이며 자동 공개 금지. V5 원본 README의 Live 미검증 설명은 이후 별도 수행한 `legacy/v5_live.zip`에 의해 갱신 대상이다.
 
@@ -61,6 +62,7 @@ py -3.13 -m venv .venv
 - 민원 서술은 2026년 9월 CFPB 공개 데이터에서 삭제되어 기존 NLP 계획의 변경이 필요하다.
 - M3 통계분석 완료: 4개 가설 중 2개 지지, 1개 지지되지 않음, 경보 규칙은 보정 실패로 미채택.
 - M4 분석 화면 완료: 개요, 이슈 탐색, 통계분석, 데이터 품질, AI 평가. 로컬 전용.
+- M6 진행 중: 도구, 평가 문항, 규칙 기반 기준선 완료(시험 문항 16/25). LLM은 아직 연결하지 않았다.
 - PostgreSQL, 증분 수집, Kafka, 신규 Agent 연계: 이후 단계.
 
 원본 V5를 변경하지 않고 신규 분석 환경을 분리한다. 공개 전 코드 및 실행 기록의 인증정보·개인정보 검토, 의존성 재검증, 저작권 및 사용권 확인을 수행한다. 원본 학습 프로젝트와 AI 협업을 통한 개발 범위를 구분하여 기록한다.
