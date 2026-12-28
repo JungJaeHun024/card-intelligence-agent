@@ -3,7 +3,7 @@
 -- Companies are never selected.
 
 -- name: snapshot
-SELECT name, source_url, retrieved_at, published_at, start, end, api_count, db_rows, coverage_verified FROM snapshots ORDER BY id DESC LIMIT 1;
+SELECT name, source_url, source_sha256, retrieved_at, published_at, start, end, api_count, db_rows, coverage_verified FROM snapshots ORDER BY id DESC LIMIT 1;
 
 -- name: imports
 SELECT imported_at, source_kind, rows_read, accepted, excluded, invalid, inserted, changed, unchanged FROM imports ORDER BY id DESC;
@@ -47,6 +47,6 @@ SELECT coalesce(sub_issue,'(하위 이슈 없음)') AS sub_issue, count(*) AS co
 FROM complaints WHERE issue=:issue AND received_date BETWEEN :start AND :end AND (:product='' OR sub_product=:product) GROUP BY 1 ORDER BY 2 DESC;
 
 -- name: responses
-SELECT coalesce(response,'(Missing)') AS response, sum(issue=:issue) AS issue_complaints,
+SELECT coalesce(response,'(Missing)') AS response, count(*) AS all_complaints, sum(issue=:issue) AS issue_complaints,
        sum(issue=:issue)*1.0/nullif(sum(sum(issue=:issue)) OVER (),0) AS issue_share, count(*)*1.0/sum(count(*)) OVER () AS all_share
 FROM complaints WHERE received_date BETWEEN :start AND :end AND (:product='' OR sub_product=:product) GROUP BY 1 ORDER BY count(*) DESC;
