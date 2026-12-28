@@ -1,0 +1,1 @@
+Place the official CFPB CSV export here. Do not commit raw data or complaint narratives. Test fixtures are synthetic and are generated in temporary directories. The data file is NOT included. Use a separate database from the Card CS sandbox.

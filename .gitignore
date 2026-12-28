@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+*.sqlite*
+data/*
+!data/README.md
+outputs/
+legacy/*.zip

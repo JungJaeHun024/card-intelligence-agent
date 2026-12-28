@@ -1,0 +1,7 @@
+test_import_replay_and_aggregation (test_pipeline.PipelineTest.test_import_replay_and_aggregation) ... ok
+test_updates_and_schema_failure (test_pipeline.PipelineTest.test_updates_and_schema_failure) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.049s
+
+OK

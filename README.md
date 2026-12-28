@@ -1,0 +1,44 @@
+# Card Intelligence Platform — Codex starter
+
+실제 공개 금융민원 데이터의 분석과 기존 카드 CS Agent의 안전한 테스트 환경을 결합하는 개인 프로젝트. 이 저장소는 **초기 개발 인수인계용**이며 아직 완성된 플랫폼이 아니다.
+
+## 시작하기 (Python 3.10+, 외부 라이브러리 불필요)
+
+1. 브라우저에서 공식 전체 파일을 받는다(약 380MB): https://files.consumerfinance.gov/ccdb/complaints.csv.zip
+   필터 CSV는 10만 건으로 제한되어 2024~2025년 전체를 한 번에 받을 수 없다.
+2. [CFPB 검색 화면](https://www.consumerfinance.gov/data-research/consumer-complaints/search/)에서 Credit card, 2024-01-01~2025-12-31 조건의 총 건수를 확인한다. 이 값이 추출 결과와 같아야 `coverage_verified=true`가 된다. 원천은 갱신되므로 파일과 같은 날 확인한다.
+3. 프로젝트 폴더에서 순서대로 실행한다.
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python -m unittest discover -s tests -v
+.venv\Scripts\python -m src.snapshot "<내려받은 경로>\complaints.csv.zip" --api-count <2번의 건수>
+.venv\Scripts\python -m src.pipeline import-snapshot data\raw\<출력된 폴더>
+.venv\Scripts\python -m src.pipeline summarize
+.venv\Scripts\python -m src.quality data\raw\<출력된 폴더>
+```
+
+결과는 `outputs/summary.json`, `outputs/monthly_issue.csv`, `outputs/phase1/*.csv`에 저장된다. 10만 건 이하의 필터 CSV는 `python -m src.pipeline --db <별도 DB> import-csv <파일>`로 적재할 수 있으며, 이 경우 항상 `coverage_verified=false`이다. 다른 기간이나 출처는 별도 `--db`를 사용한다. 원천 데이터, DB, 출력은 Git에 커밋하지 않는다.
+
+## 폴더
+
+- `AGENTS.md`: Codex가 준수할 프로젝트 지침
+- `docs/PROJECT_DESIGN.md`: 분석 질문, 가설, KPI, 통계 검증, 파이프라인, 단계별 완료 조건
+- `docs/CODEX_FIRST_TASK.md`: 첫 번째 작업용 프롬프트
+- `docs/DATA_QUALITY_REPORT.md`: 실제 데이터 품질 분석 보고서
+- `docs/DECISIONS.md`, `docs/EXPERIMENTS.md`: 결정 근거와 실행 기록
+- `src/snapshot.py`: 공식 ZIP 검증 및 대상 추출, 출처·해시 기록
+- `src/pipeline.py`, `sql/schema.sql`: SQLite 적재 및 기본 요약
+- `src/quality.py`, `sql/phase1.sql`: 필드 프로파일, 정합성 점검, 기초 집계
+- `tests/`: 합성 데이터 기반 회귀 테스트
+- `legacy/`: 이전 V5 프로젝트 원본 ZIP 및 V3/V5 live 기록. 로컬 참고용이며 자동 공개 금지. V5 원본 README의 Live 미검증 설명은 이후 별도 수행한 `legacy/v5_live.zip`에 의해 갱신 대상이다.
+
+## 현재 상태
+
+- 기존 V5 상담 Agent: 제공된 Live 결과에서 13/13 자동 조건 통과 (모의 거래, 단회, 정확도 아님).
+- Phase 1(M1) 완료: 실제 CFPB 민원 165,967건 적재, API 건수와 일치, 정합성 점검 12개 통과 (2026-12-28 기준).
+- 자동 수집 미구현: CFPB CDN이 프로젝트의 Python 클라이언트를 HTTP 403으로 거부했다. 파일은 직접 내려받는다.
+- 민원 서술은 2026년 9월 CFPB 공개 데이터에서 삭제되어 기존 NLP 계획의 변경이 필요하다.
+- Dash, PostgreSQL, 증분 수집, Kafka, 통계모형, 신규 Agent 연계: 이후 단계.
+
+원본 V5를 변경하지 않고 신규 분석 환경을 분리한다. 공개 전 코드 및 실행 기록의 인증정보·개인정보 검토, 의존성 재검증, 저작권 및 사용권 확인을 수행한다. 원본 학습 프로젝트와 AI 협업을 통한 개발 범위를 구분하여 기록한다.
