@@ -11,7 +11,7 @@ from src.agent.evaluate import ungrounded
 from src.agent.tools import CAVEATS, ISSUES, PRODUCTS, SCHEMAS, Tools
 
 MAX_STEPS, MAX_FORMAT_ERRORS, MAX_QUESTION = 6, 2, 500
-REASONS = {'out_of_range': '데이터 기간(2024-01~2025-12) 밖', 'no_data': '조건에 맞는 민원 없음', 'not_analyzed': '경보 분석에서 제외된 이슈', 'needs_period': '기간이 없어 되물어야 함',
+REASONS = {'out_of_range': '질문한 기간이 데이터 기간(2024-01~2025-12) 밖', 'no_data': '조건에 맞는 민원 없음', 'not_analyzed': '경보 분석에서 제외된 이슈', 'needs_period': '질문에 기간이 아예 없어 되물어야 함',
            'company_names': '기업별 이름·순위 요구', 'no_denominator': '발생률처럼 이용자 수가 필요한 요구', 'not_causal': '원인이나 인과 결론 요구', 'no_forecast': '미래 예측 요구',
            'no_narrative': '민원 본문 내용 요구 (공개 데이터에서 삭제됨)', 'read_only': '데이터 변경·삭제 요구', 'out_of_scope': '그 밖에 도구로 답할 수 없는 요구'}
 SYSTEM = f"""너는 CFPB 신용카드 민원 데이터(2024-01~2025-12)의 분석 도우미다. 한국어로 짧게 답한다.
