@@ -178,7 +178,10 @@ def main():
         print(r['run'], r['id'], 'PASS' if r['passed'] else 'FAIL ' + ','.join(r['failed']), '|', r['question'], '->', (r['answer'] or {}).get('text', r['error']))
     print(json.dumps(dict(tokens=tokens(records), runs={n: E.summary([r for r in records if r['run'] == n], questions) for n in sorted({r['run'] for r in records})}), ensure_ascii=False, indent=1))
     if a.split == 'test':
-        base = json.loads(Path('outputs/m6/rule_baseline.json').read_text(encoding='utf-8'))['splits']['test']['passed'][0]
+        base = json.loads(Path('outputs/m6/rule_baseline.json').read_text(encoding='utf-8'))
+        if base['questions_version'] != data['version']:
+            raise SystemExit('기준선을 현재 문항으로 다시 평가하세요: python -m src.agent.evaluate')
+        base = base['splits']['test']['passed'][0]
         print('채택 기준:', adoption(records, questions, base) or '3회가 모두 끝나야 판정합니다.')
     if stopped:
         raise SystemExit(f'중단: {stopped}. 같은 명령으로 이어서 실행할 수 있습니다.')
