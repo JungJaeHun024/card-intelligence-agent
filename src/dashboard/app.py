@@ -239,6 +239,22 @@ def quality(store, first, last, product, issue):
                  note='같은 파일을 다시 적재해도 추가나 변경이 없어야 합니다.')]
 
 
+def analyst_baseline(store):
+    result = store.agent_evaluation()
+    if not result:
+        return message('분석 Agent 평가를 아직 실행하지 않았습니다', 'python -m src.agent.evaluate를 실행하면 결과가 나옵니다.')
+    of = lambda pair: f'{pair[0]} / {pair[1]}'
+    labels = [('passed', '모든 조건 통과'), ('tool', '도구 선택'), ('facts', '수치 일치'), ('grounded', '근거 없는 수치가 없음'), ('abstained_when_needed', '답할 수 없는 질문의 거절')]
+    rows = [dict(name=label, dev=of(result['splits']['dev'][k]) if 'dev' in result['splits'] else '–', test=of(result['splits']['test'][k]) if 'test' in result['splits'] else '–') for k, label in labels]
+    failures = [dict(id=r['id'], question=r['question'], failed=', '.join(FAILED.get(f, f) for f in r['failed'])) for r in result['records'] if not r['passed']]
+    return card('새 분석 Agent: 규칙 기반 기준선', table(rows, [('name', '자동 조건', None), ('dev', '개발 문항', None), ('test', '시험 문항', None)]),
+                html.Details([html.Summary(f'통과하지 못한 문항 {len(failures)}개'), table(failures, [('id', '번호', None), ('question', '질문', None), ('failed', '실패한 조건', None)])]),
+                source='자료: eval/m6_questions.json · 실제 CFPB 민원 스냅샷 · LLM 호출 없음', note='LLM을 붙이기 전의 비교 기준입니다. 규칙은 개발 문항만 보고 만들었습니다. 통과는 자동 조건을 만족했다는 뜻이며 답변 정확도가 아닙니다.')
+
+
+FAILED = {'status': '답변/거절 여부', 'reason': '거절 이유', 'tool': '도구', 'arguments': '인자', 'facts': '수치', 'caveats': '주의 문구', 'grounded': '근거', 'direction': '증감 방향', 'ran': '실행'}
+
+
 def ai(store, first, last, product, issue):
     versions = {v: store.evaluation(v) for v in ('v3', 'v5')}
     old, new = ({r['id']: r for r in versions[v][1]} for v in ('v3', 'v5'))
@@ -247,7 +263,8 @@ def ai(store, first, last, product, issue):
     seconds = lambda x: '–' if x is None else f'{x:.1f}초'
     passed = lambda d: f"{sum(r['status'] == 'AUTO_PASS' for r in d.values())} / {len(d)}"
     meta = versions['v5'][0]
-    return [heading('AI 평가', '이전 카드 상담 Agent의 기록입니다. 가상 카드 데이터로 평가했으며 이 화면의 실제 민원과 관련이 없습니다.'),
+    return [heading('AI 평가', '새 분석 Agent의 기준선과 이전 카드 상담 Agent의 기록입니다. 둘은 데이터와 문항이 달라 비교할 수 없습니다.'), analyst_baseline(store),
+            html.H2('이전 카드 상담 Agent (가상 카드 데이터)'), html.P('이 화면의 실제 민원과 관련이 없는 별도 기록입니다.', className='note'),
             html.Div([tile('V3 자동 조건 통과', passed(old), '실제 LLM 호출, 1회'), tile('V5 자동 조건 통과', passed(new), '실제 LLM 호출, 1회')], className='tiles'),
             card('시나리오별 결과', table(rows, [('id', '번호', None), ('name', '시나리오', None), ('v3', 'V3', None), ('v3s', 'V3 시간', seconds), ('v5', 'V5', None), ('v5s', 'V5 시간', seconds)]),
                  source=f"자료: legacy/v3_live.zip, v5_live.zip · 가상 카드 거래 13개 시나리오 · 모델 {meta['model']} · 검색 {meta['retrieval']}",

@@ -39,6 +39,10 @@ class Store:
             raise DataMissing('통계분석 결과가 없습니다. python -m src.analysis를 먼저 실행하세요.')
         return json.loads(path.read_text(encoding='utf-8'))
 
+    def agent_evaluation(self):
+        """Latest rule-baseline run, or None when it has not been run."""
+        return _read_json(self.outputs / 'm6/rule_baseline.json')
+
     def evaluation(self, version):
         """Automatic-check records of the earlier synthetic-card agent, read from the untouched archive."""
         path = self.legacy / f'{version}_live.zip'
@@ -48,6 +52,10 @@ class Store:
             meta = json.loads(z.read('evaluation.json').decode('utf-8'))
             rows = list(csv.DictReader(io.StringIO(z.read('evaluation.csv').decode('utf-8-sig'))))
         return {k: meta.get(k) for k in ('mode', 'model', 'retrieval')}, rows
+
+
+def _read_json(path):
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
 
 
 def number(text):
