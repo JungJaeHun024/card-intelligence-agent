@@ -64,6 +64,14 @@ class SyntheticToolTest(unittest.TestCase):
             self.assertNotIn('facts', r)
         self.assertEqual(self.db.read_bytes(), before)
 
+    def test_korean_names_are_accepted_and_recorded_as_the_raw_name(self):
+        r = self.tools.call('complaint_counts', dict(YEAR, issue='수수료·이자'))
+        self.assertEqual((r['facts'][0]['value'], r['args']['issue']), (2, FEES))
+        self.assertEqual(self.tools.call('complaint_counts', dict(YEAR, product='일반'))['error'], 'unknown_value')
+
+    def test_comparison_error_names_the_period_to_use(self):
+        self.assertIn('2025-01~2025-12를 넣으면', self.tools.call('compare_year', dict(start_month='2024-01', end_month='2025-12'))['message'])
+
     def test_failure_hides_internals(self):
         r = Tools(Store('absent/secret.db')).call('complaint_counts', YEAR)
         self.assertEqual(r['error'], 'tool_failed')

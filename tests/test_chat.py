@@ -5,6 +5,7 @@ from src.chat import MAX_TRIES, Conversation
 from tests.test_llm import LOOK, FakeTools, Script, submit, use
 
 ANSWER = (LOOK, submit('민원은 1,951건입니다.'))
+ANSWER_2024 = (use(('complaint_counts', dict(start_month='2024-01', end_month='2024-12'))), ANSWER[1])
 
 
 def rewrite(text):
@@ -22,7 +23,7 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(self.backend.sent[0][1]['content'], '2025년 민원은?')
 
     def test_follow_up_is_completed_and_looked_up_again(self):
-        c = self.chat(*ANSWER, rewrite('2024년 민원은 몇 건인가요?'), *ANSWER)
+        c = self.chat(*ANSWER, rewrite('2024년 민원은 몇 건인가요?'), *ANSWER_2024)
         first = c.ask('2025년 민원은?')
         turn = c.ask('그럼 2024년은?', [first])
         self.assertEqual((turn['question'], turn['understood'], turn['status']), ('그럼 2024년은?', '2024년 민원은 몇 건인가요?', 'answered'))
@@ -39,7 +40,7 @@ class ChatTest(unittest.TestCase):
 
     def test_bad_rewrites_are_retried_then_the_user_is_asked(self):
         plain = dict(content='2024년은 100건', finish_reason='stop', usage={}, tool_calls=[])
-        c = self.chat(*ANSWER, plain, rewrite('1,951건 중 2024년은?'), rewrite('2024년 민원은?'), *ANSWER)
+        c = self.chat(*ANSWER, plain, rewrite('1,951건 중 2024년은?'), rewrite('2024년 민원은?'), *ANSWER_2024)
         first = c.ask('2025년 민원은?')
         self.assertEqual(c.ask('2024년은?', [first])['understood'], '2024년 민원은?')
         for bad in (plain, rewrite(' '), rewrite('가' * 501), use(('rewrite_question', '{')), use(('complaint_counts', {}))):

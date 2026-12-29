@@ -3,7 +3,7 @@ import importlib.util, json, os, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 from src.agent import evaluate as E, live as L
-from src.agent.llm import LLMAgent, MAX_STEPS, ProviderError, REASONS, SYSTEM, TOOLS
+from src.agent.llm import LLMAgent, MAX_STEPS, ProviderError, REASONS, SYSTEM, TOOLS, embedded, left_out
 from src.agent.tools import ISSUES, SCHEMAS
 from tests.test_agent import REAL
 
@@ -98,6 +98,42 @@ class AgentTest(unittest.TestCase):
         self.assertEqual((a['status'], len(a['drafts'])), ('answered', 3))
         self.assertEqual([m['role'] for m in self.backend.sent[2][-2:]], ['assistant', 'user'])
         self.assertEqual(self.ask(LOOK, plain, submit('2,000건'), submit('3,000건'))['end'], 'rejected')
+
+    def test_a_dropped_condition_is_refused(self):
+        """T29: the card type was rejected, dropped, and the total was then reported as that card type's number."""
+        q = '2025년 일반 신용카드 민원은 몇 건인가요?'
+        a = self.ask(LOOK, submit('1,951건'), submit('1,951건'), question=q)
+        self.assertEqual((a['status'], a['reason'], a['end']), ('abstained', 'unverified', 'rejected'))
+        self.assertIn('카드 종류(일반 신용카드)', a['drafts'][0]['problem'])
+        full = use(('complaint_counts', dict(YEAR, product='General-purpose credit card or charge card')))
+        self.assertEqual(self.ask(LOOK, submit('1,951건'), full, submit('1,951건'), question=q)['status'], 'answered')
+
+    def test_which_conditions_count_as_left_out(self):
+        call = lambda name='complaint_counts', ok=True, **args: dict(name=name, args=args, result=dict(ok=ok))
+        fees = dict(YEAR, issue='Fees or interest')
+        self.assertEqual(left_out('2025년 수수료·이자 민원은?', [call(**fees)]), [])
+        self.assertEqual(left_out('2025년 수수료 이자 민원은?', [call(**YEAR)]), ['이슈(수수료·이자)'])
+        self.assertEqual(left_out('2025년 수수료·이자 민원은?', [call(ok=False, **fees), call(**YEAR)]), ['이슈(수수료·이자)'])
+        self.assertEqual(left_out('2024년 민원은?', [call(**YEAR)]), ['기간(2024년)'])
+        self.assertEqual(left_out('2024년보다 2025년에 늘었나?', [call('compare_year', **YEAR)]), [])
+        self.assertEqual(left_out('2025년 결제 내역 분쟁은 업계 추세인가?', [call('hypothesis_result', hypothesis='H2')]), [])
+        self.assertEqual(left_out('신용카드 민원은?', [call(**YEAR)]), [])
+
+    def test_needs_period_is_refused_when_a_year_is_given(self):
+        a = self.ask(submit('기간을 알려 주세요.', 'abstained', 'needs_period'), submit('기간 밖입니다.', 'abstained', 'out_of_range'), question='2023년 민원은?')
+        self.assertEqual((a['reason'], len(a['drafts'])), ('out_of_range', 1))
+        self.assertEqual(self.ask(submit('기간을 알려 주세요.', 'abstained', 'needs_period'), question='민원은 몇 건?')['reason'], 'needs_period')
+
+    def test_submission_written_as_text_is_checked_like_any_other(self):
+        text = lambda n, wrap='submit_answer(%s)': dict(content='답: ' + wrap % json.dumps(dict(reason='none', status='answered', text=n), ensure_ascii=False), finish_reason='stop', tool_calls=[], usage=None)
+        a = self.ask(LOOK, text('1,951건입니다.'))
+        self.assertEqual((a['status'], a['end'], a['drafts']), ('answered', 'recovered', []))
+        self.assertIn('발생률이 아니다', a['text'])
+        self.assertEqual(self.ask(LOOK, text('1,951건', '{"name": "json", "arguments": %s}'))['status'], 'answered')
+        self.assertEqual(self.ask(LOOK, text('9건'), text('8건'))['end'], 'rejected')
+        self.assertEqual(self.ask(text('1,951건'), text('1,951건'))['end'], 'rejected')  # no lookup
+        for junk in (None, '', '민원은 7건', '{', '{"status": "answered"}', '[{}]'):
+            self.assertIsNone(embedded(junk))
 
     def test_loops_stop(self):
         a = self.ask(*[LOOK] * MAX_STEPS)

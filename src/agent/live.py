@@ -49,7 +49,7 @@ def generated(body):
     """The model's own rejected output from a 400 body, so a format failure can be diagnosed. Nothing else in the body is kept."""
     inner = body.get('error', body) if isinstance(body, dict) else {}
     value = inner.get('failed_generation') if isinstance(inner, dict) else None
-    return None if value is None else (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))[:1000]
+    return None if value is None else (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))[:4000]
 
 
 class GroqBackend:
@@ -160,7 +160,7 @@ def plan(n):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--split', choices=['dev', 'test'], default='dev')
+    p.add_argument('--split', choices=['dev', 'test', 'check'], default='dev')
     p.add_argument('--repeats', type=int, choices=[1, 2, 3], default=1)
     p.add_argument('--confirm-live', action='store_true', help='actually call the API')
     p.add_argument('--out', type=Path)
