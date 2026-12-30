@@ -10,3 +10,6 @@ data/*
 !data/README.md
 outputs/
 legacy/*.zip
+
+# The portfolio PDF is handed in separately, not published here
+docs/portfolio/*.pdf
