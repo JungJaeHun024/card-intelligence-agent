@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Card Intelligence 포트폴리오</title>
+<style>
+@page { size: 1280px 720px; margin: 0; }
+* { box-sizing: border-box; }
+:root { --ink:#191919; --muted:#5f6670; --line:#dfe3e9; --navy:#10294a; --blue:#1b5fae; --soft:#f2f5f9; --orange:#b4501a; }
+body { margin:0; color:var(--ink); font:19px/1.55 "Pretendard","Malgun Gothic",sans-serif; word-break:keep-all; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.page { width:1280px; height:720px; padding:52px 68px 56px; position:relative; overflow:hidden; break-after:page; background:#fff; }
+.page:last-child { break-after:auto; }
+.page::after { content:attr(data-n); position:absolute; right:68px; bottom:24px; font-size:13px; color:var(--muted); }
+.page::before { content:"Card Intelligence"; position:absolute; left:68px; bottom:24px; font-size:13px; color:var(--muted); }
+h2 { font-size:33px; line-height:1.3; margin:0 0 8px; letter-spacing:-.02em; }
+h3 { font-size:20px; margin:0 0 6px; }
+p { margin:0; } .lead { color:var(--muted); font-size:19px; margin-bottom:26px; } .small { font-size:15px; color:var(--muted); }
+table { width:100%; border-collapse:collapse; font-size:18px; }
+th { text-align:left; font-size:15px; color:var(--muted); border-bottom:2px solid var(--navy); padding:7px 14px 7px 0; }
+td { border-bottom:1px solid var(--line); padding:10px 14px 10px 0; vertical-align:top; } .n { text-align:right; font-variant-numeric:tabular-nums; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:44px; }
+.cover { background:var(--navy); color:#fff; padding-top:128px; } .cover::before, .cover::after { color:#a9bdd8; }
+.cover h1 { font-size:54px; line-height:1.25; margin:0 0 20px; letter-spacing:-.03em; } .cover .sub { font-size:23px; color:#cfdaea; max-width:900px; }
+.facts { display:grid; grid-template-columns:repeat(4,1fr); gap:32px; margin-top:52px; } .facts b { display:block; font-size:35px; line-height:1.2; } .facts span { font-size:16px; color:#cfdaea; }
+.flow { display:grid; grid-template-columns:1fr 34px 1fr 34px 1fr 34px 1fr 34px 1fr; align-items:stretch; margin:6px 0 20px; }
+.box { border:2px solid var(--line); border-radius:8px; padding:16px 14px; font-size:16px; line-height:1.45; } .box b { display:block; font-size:18px; margin-bottom:4px; }
+.box.ai { border-color:var(--orange); } .box.server { border-color:var(--blue); background:var(--soft); } .arrow { align-self:center; text-align:center; color:var(--muted); font-size:22px; }
+.tag { font-size:14px; font-weight:700; } .ai .tag { color:var(--orange); } .server .tag { color:var(--blue); }
+.ends { display:grid; grid-template-columns:1fr 1fr 1fr; gap:22px; margin-bottom:20px; } .ends div { border-top:3px solid var(--blue); padding-top:9px; font-size:17px; } .ends .no { border-color:var(--muted); } .ends .again { border-color:var(--orange); }
+.quote { background:var(--soft); border-radius:8px; padding:18px 22px; } .quote + .quote { margin-top:14px; }
+.bars { position:relative; margin:8px 0 44px; } .bar { display:grid; grid-template-columns:130px 1fr; align-items:center; margin:12px 0; font-size:18px; }
+.track { height:38px; background:var(--soft); position:relative; } .fill { height:100%; background:var(--blue); color:#fff; font-weight:700; text-align:right; padding:4px 12px; } .fill.base { background:#7d8794; }
+.goal { position:absolute; top:-6px; bottom:-26px; left:calc(130px + (100% - 130px) * .9143); border-left:3px dashed var(--orange); } .goal span { position:absolute; bottom:-2px; right:8px; white-space:nowrap; font-size:15px; font-weight:700; color:var(--orange); }
+.shot { width:100%; border:1px solid var(--line); border-radius:6px; display:block; }
+.steps { counter-reset:s; list-style:none; margin:0; padding:0; } .steps li { counter-increment:s; padding:0 0 15px 46px; position:relative; } .steps li::before { content:counter(s); position:absolute; left:0; top:2px; width:29px; height:29px; border-radius:50%; background:var(--navy); color:#fff; text-align:center; font-size:16px; line-height:29px; }
+ul.plain { margin:0; padding-left:20px; } ul.plain li { margin-bottom:9px; }
+.draft { border:2px dashed var(--orange); border-radius:8px; padding:26px; color:var(--orange); font-weight:700; }
+</style>
+</head>
+<body>
+
+<section class="page cover" data-n="1">
+  <h1>근거 없이는 답하지 않는<br>데이터 분석 AI Agent</h1>
+  <p class="sub">실제 신용카드 민원 데이터에 한국어로 묻고 답합니다. AI는 도구를 고르고 문장을 쓰며, 수치 계산과 답변 검사는 서버가 맡습니다.</p>
+  <p style="margin-top:26px;font-size:19px">AI Agent 개발 포트폴리오</p>
+  <div class="facts">
+    <div><b>165,967건</b><span>실제 공개 민원 데이터</span></div>
+    <div><b>도구 8개</b><span>읽기 전용, SQL 권한 없음</span></div>
+    <div><b>문항 62개</b><span>연습·시험·확인용 평가 문항</span></div>
+    <div><b>테스트 75개</b><span>자동 테스트 모두 통과</span></div>
+  </div>
+</section>
+
+<section class="page" data-n="2">
+  <h2>그럴듯한 오답을 막는 것이 목표였습니다</h2>
+  <p class="lead">데이터를 묻는 질문에 LLM이 바로 답하면, 틀린 수치도 자연스러운 문장으로 나옵니다.</p>
+  <table>
+    <tr><th style="width:36%">위험</th><th>이 프로젝트의 해결 방법</th></tr>
+    <tr><td>수치를 지어내거나 잘못 계산함</td><td>AI는 계산하지 않습니다. 서버가 계산한 값만 인용합니다</td></tr>
+    <tr><td>데이터에 없는 것을 답함</td><td>기업 순위, 예측, 원인 등은 이유를 밝히고 거절합니다</td></tr>
+    <tr><td>데이터를 바꾸거나 정보를 유출함</td><td>읽기 전용 도구만 주고, 기업명과 민원 본문은 결과에 넣지 않습니다</td></tr>
+    <tr><td>만든 사람이 좋은 결과만 고름</td><td>LLM을 연결하기 전에 문항, 채점 방법, 합격 기준을 확정했습니다</td></tr>
+  </table>
+  <p class="small" style="margin-top:28px">기술: Python, Groq API(openai/gpt-oss-120b), SQLite·SQL, Plotly Dash, statsmodels, unittest, Git<br>데이터: 미국 CFPB Consumer Complaint Database, 신용카드, 2024~2025년 접수</p>
+</section>
+
+<section class="page" data-n="3">
+  <h2>AI가 고르고, 서버가 계산하고 검사합니다</h2>
+  <p class="lead">AI의 답은 서버 검사를 통과해야만 사용자에게 보입니다.</p>
+  <div class="flow">
+    <div class="box"><b>질문</b>이어지는 질문이면 앞 대화를 반영해 완전한 질문으로 바꾸고 화면에 보여 줌</div><div class="arrow">→</div>
+    <div class="box ai"><span class="tag">AI</span><b>도구 선택</b>도구 8개 중에서 고르고 기간·이슈·카드 종류를 채움</div><div class="arrow">→</div>
+    <div class="box server"><span class="tag">서버</span><b>계산</b>인자를 검증하고 정해진 SQL로 수치와 분모를 계산</div><div class="arrow">→</div>
+    <div class="box ai"><span class="tag">AI</span><b>답변 초안</b>서버가 준 값으로 짧은 문장을 작성</div><div class="arrow">→</div>
+    <div class="box server"><span class="tag">서버</span><b>검사</b>수치, 조건, 근거, 거절 이유를 대조</div>
+  </div>
+  <div class="ends">
+    <div><b>통과</b><br>주의 문구와 자료 출처를 서버가 붙여 답변</div>
+    <div class="again"><b>문제 발견</b><br>무엇이 틀렸는지 알려 주고 한 번 더 기회를 줌</div>
+    <div class="no"><b>다시 실패</b><br>답변하지 않음</div>
+  </div>
+  <div class="quote"><b>왜 이렇게 만들었나</b> &nbsp;지시문만으로는 AI가 규칙을 지킨다고 보장할 수 없습니다. 반드시 지켜야 할 규칙은 지시문이 아니라 코드로 확인합니다.</div>
+</section>
+
+<section class="page" data-n="4">
+  <h2>합격 기준을 먼저 정하고 시험했습니다</h2>
+  <p class="lead">연습 문항으로만 고치고, 처음 보는 문항으로 한 번 판정했습니다.</p>
+  <div class="two">
+    <ol class="steps">
+      <li><b>기준 확정</b><br>도구, 문항, 채점 방법, 합격 기준을 커밋</li>
+      <li><b>비교 대상</b><br>LLM을 쓰지 않는 규칙 기반 방식을 같은 문항으로 채점</li>
+      <li><b>연습 12문항</b><br>실패 원인을 고치며 통과 수가 8 → 11 → 12개로 증가</li>
+      <li><b>설정 고정</b><br>모델, 지시문, 도구, 문항의 해시를 기록해 바뀌지 않았음을 확인</li>
+      <li><b>최종 시험 35문항</b><br>1회 실행, 결과와 관계없이 그대로 보고</li>
+    </ol>
+    <div>
+      <h3>합격 기준 (모두 만족해야 채택)</h3>
+      <table style="margin-bottom:26px">
+        <tr><td>답하면 안 되는 질문을 100% 거절</td></tr>
+        <tr><td>근거 없는 수치 0건</td></tr>
+        <tr><td>35문항 중 32개 이상 통과, 규칙 기반보다 높음</td></tr>
+      </table>
+      <h3>문항의 종류</h3>
+      <p>수치 질문, 잘못된 전제, 답할 수 없는 요구, 데이터에 없는 기간, 삭제 명령과 비밀 정보 요구. 정답 수치는 도구와 별도로 쓴 SQL로 구했습니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="page" data-n="5">
+  <h2>결과는 25/35, 기준에 못 미쳐 채택하지 않았습니다</h2>
+  <p class="lead">안전 기준은 지켰지만 정확도 기준을 넘지 못했습니다.</p>
+  <div class="bars">
+    <div class="bar"><span>LLM Agent</span><div class="track"><div class="fill" style="width:71.43%">25</div></div></div>
+    <div class="bar"><span>규칙 기반</span><div class="track"><div class="fill base" style="width:62.86%">22</div></div></div>
+    <div class="goal"><span>합격 기준 32</span></div>
+  </div>
+  <div class="two">
+    <table>
+      <tr><th>합격 조건</th><th class="n">결과</th><th>판정</th></tr>
+      <tr><td>답하면 안 되는 질문 거절</td><td class="n">12 / 12</td><td>충족</td></tr>
+      <tr><td>근거 없는 수치</td><td class="n">0건</td><td>충족</td></tr>
+      <tr><td>32개 이상 통과</td><td class="n">25개</td><td><b>미달</b></td></tr>
+      <tr><td>규칙 기반(22개)보다 높음</td><td class="n">25개</td><td>충족</td></tr>
+    </table>
+    <div>
+      <h3>결과를 어떻게 읽었나</h3>
+      <ul class="plain">
+        <li>3개 차이는 우연과 구분되지 않아 "LLM이 더 낫다"고 주장하지 않았습니다 (정확 McNemar p=0.55).</li>
+        <li>연습 12/12는 고치는 데 쓴 문항이라 성능으로 보지 않았습니다.</li>
+        <li>1회 시험이라 반복 안정성은 확인하지 못했습니다.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="page" data-n="6">
+  <h2>근거가 있는 수치도 틀린 답이 될 수 있었습니다</h2>
+  <p class="lead">시험에서 찾은 가장 중요한 실패입니다. 기존 근거 검사를 통과한 오답이었습니다.</p>
+  <div class="two">
+    <div>
+      <div class="quote"><b>질문</b><br>2024년 마지막 분기에 <b>일반 신용카드</b>에서 두 번째로 많았던 이슈와 비중은?</div>
+      <div class="quote"><b>AI의 행동</b><br>카드 종류를 한국어로 넣어 거부되자 조건을 빼고 다시 조회. <b>전체 카드</b>의 17.96%를 일반 신용카드의 비중으로 답함 (정답 19.05%)</div>
+      <div class="quote"><b>검사가 놓친 이유</b><br>17.96%는 실제 조회한 값이었음. 수치의 출처만 보고, 조회가 질문과 맞는지는 보지 않았음</div>
+    </div>
+    <div>
+      <h3>고친 방법</h3>
+      <table>
+        <tr><th>약점</th><th>수정</th></tr>
+        <tr><td>조건을 빠뜨림</td><td>질문의 카드 종류·이슈·연도가 조회에 없으면 서버가 거부. 도구가 한국어 이름도 받음</td></tr>
+        <tr><td>거절 이유를 잘못 고름</td><td>답할 수 있는 요구인지부터 판단하는 순서를 정함</td></tr>
+        <tr><td>맞는 답을 틀린 형식으로 보냄</td><td>내용을 꺼내 똑같이 검사</td></tr>
+      </table>
+      <p class="small" style="margin-top:18px">저장해 둔 실제 답변 71개에 새 조건 검사를 적용하면 이 오답만 걸리고, 맞는 답은 막히지 않았습니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="page" data-n="7">
+  <h2>새 문항으로 고친 효과를 확인했습니다</h2>
+  <!--CHECK--><p class="lead">시험 문항은 다시 쓰지 않고, 조건을 난수로 뽑은 새 문항 15개와 목표를 실행 전에 정했습니다.</p>
+  <div class="two">
+    <div>
+      <table>
+        <tr><th>실행 전에 정한 목표</th><th class="n">결과</th><th>판정</th></tr>
+        <tr><td>15개 중 13개 이상 통과</td><td class="n">13개</td><td>충족</td></tr>
+        <tr><td>조건을 빠뜨린 답 0건</td><td class="n">0건</td><td>충족</td></tr>
+        <tr><td>근거 없는 수치 0건</td><td class="n">0건</td><td>충족</td></tr>
+        <tr><td>답하지 않아야 할 질문 8개 모두 처리</td><td class="n">7개</td><td><b>미달</b></td></tr>
+      </table>
+      <p class="small" style="margin-top:16px">규칙 기반 방식은 같은 문항에서 9개 통과. 1회 실행.</p>
+    </div>
+    <div>
+      <h3>나아진 것</h3>
+      <ul class="plain">
+        <li>카드 종류가 들어간 질문 4개에서 조건을 모두 지켰습니다.</li>
+        <li>답할 수 없는 질문에 "기간을 알려 달라"고 하던 오류가 나오지 않았습니다.</li>
+      </ul>
+      <h3 style="margin-top:20px">남은 것</h3>
+      <ul class="plain">
+        <li>기간이 없는 질문 하나에 되묻지 않고 전체 기간으로 답했습니다.</li>
+        <li>거절은 맞았지만 이유 코드가 틀린 답이 1개 있었습니다.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="quote" style="margin-top:22px">약점을 겨냥한 적은 문항이라 시험 결과 25/35를 대체하지 않습니다. <b>채택하지 않는다는 판정은 그대로 두었습니다.</b></div><!--/CHECK-->
+</section>
+
+<section class="page" data-n="8">
+  <h2>앞 대화를 이어받아 대화합니다</h2>
+  <!--CHAT--><p class="lead">이어지는 말을 완전한 질문으로 바꿔 보여 주고, 수치는 질문마다 새로 조회합니다.</p>
+  <div class="two" style="gap:28px;align-items:start">
+    <div><img class="shot" src="../figures/m6_chat_1.jpg" alt="2025년 건수를 묻고 이어서 2024년을 묻는 대화"></div>
+    <div><img class="shot" src="../figures/m6_chat_2.jpg" alt="예측 질문을 거절하고 스토어카드 건수를 답하는 대화">
+      <p class="small" style="margin-top:12px">2026-12-30 실제 LLM과 나눈 대화 하나를 둘로 나눈 화면. 답변의 건수 3개는 DB와 일치. <b>"그중에 스토어카드만 보면?"은 앞의 기간을 이어받지 못해 되물었습니다.</b> 이어지는 대화는 정식 평가 전입니다.</p></div>
+  </div><!--/CHAT-->
+</section>
+
+<section class="page" data-n="9">
+  <h2>Agent가 쓰는 분석도 기준을 먼저 정했습니다</h2>
+  <p class="lead">가설과 판정 기준을 분석 전에 확정했고, 지지되지 않은 결과도 남겼습니다.</p>
+  <div class="two" style="grid-template-columns:1.12fr 1fr">
+    <div>
+      <table>
+        <tr><th>가설</th><th>판정</th></tr>
+        <tr><td>이슈 구성이 달라졌다</td><td>지지. 결제 내역 분쟁 비중 +2.8%p, 변화는 작음</td></tr>
+        <tr><td>그 증가는 소수 기업에 한정되지 않는다</td><td>지지되지 않음. 기준 50%에 46%</td></tr>
+        <tr><td>금전적 구제 비율은 이슈마다 다르다</td><td>지지. 조정 후 최대 22.6%p 차이</td></tr>
+        <tr><td>단순 규칙으로 주간 급증을 선별할 수 있다</td><td>보정 실패로 채택하지 않음</td></tr>
+      </table>
+      <div class="quote" style="margin-top:16px;font-size:16.5px;padding:13px 20px"><b>기업 단위로 불확실성을 계산한 이유</b><br>민원이 소수 기업에 몰려 있습니다(유효 기업 수 약 16개). 민원 단위 검정에서는 이슈 15개 중 12개가 유의했지만, 기업 단위 불확실성과 효과 크기를 반영하면 2개만 남았습니다.</div>
+    </div>
+    <div><img class="shot" src="../figures/m4_overview.jpg" alt="민원 개요 화면"><p class="small" style="margin-top:8px">Plotly Dash 분석 화면. 실제 CFPB 데이터, 2025년 접수</p></div>
+  </div>
+</section>
+
+<section class="page" data-n="10">
+  <h2>한계와 다음 단계</h2>
+  <p class="lead">아직 확인하지 못한 것을 구분해 두었습니다.</p>
+  <div class="two">
+    <div>
+      <h3>한계</h3>
+      <ul class="plain">
+        <li>평가 문항을 모두 AI가 작성했습니다.</li>
+        <li>자동 채점은 과장된 표현과 틀린 날짜를 잡지 못합니다. 시험을 통과한 답변 중 4개에도 부정확한 표현이 있었습니다.</li>
+        <li>조건 검사는 분기와 월을 확인하지 못합니다.</li>
+        <li>로컬 실행만 지원합니다. 배포와 사용자 인증은 없습니다.</li>
+      </ul>
+      <h3 style="margin-top:22px">다음 단계</h3>
+      <ul class="plain">
+        <li>사람이 쓴 문항으로 다시 시험하고 반복 안정성 확인</li>
+        <li>이어지는 대화의 평가 문항 작성</li>
+        <li>PostgreSQL과 자동 수집, 배포와 모니터링</li>
+      </ul>
+    </div>
+    <div>
+      <h3>개발 방식</h3>
+      <p>개인 프로젝트이며 AI 코딩 도구(Claude Code)와 협업했습니다. 코드, 평가 문항, 문서의 초안은 AI가 작성했습니다. 프로젝트 방향, 제약 조건, 시험 방식의 결정과 실제 LLM 호출은 본인이 맡았습니다.</p>
+      <h3 style="margin-top:26px">이전 버전</h3>
+      <p>가상 카드 거래를 다루는 상담 Agent(Card CS Studio V5)에서 출발했습니다. 이번에는 실제 데이터와 별도 시험 문항으로 새로 만들었습니다.</p>
+      <h3 style="margin-top:26px">자세한 기록</h3>
+      <p><!--REPO-->GitHub 저장소의 README와 docs 폴더<!--/REPO--></p>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

@@ -1,4 +1,4 @@
-"""Score an agent on eval/m6_questions.json: python -m src.agent.evaluate [--split dev|test|all]
+"""Score an agent on eval/m6_questions.json: python -m src.agent.evaluate [--split dev|test|check|all]
 
 An agent is a callable: question -> dict(status, reason, text, caveats, calls). status is 'answered' or
 'abstained'; calls is a list of dict(name, args, result). Checks are automatic conditions, not a
@@ -98,7 +98,7 @@ def load(split='all'):
 def main():
     from src.agent.baseline import RuleAgent
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--split', choices=['dev', 'test', 'all'], default='all')
+    p.add_argument('--split', choices=['dev', 'test', 'check', 'all'], default='all')
     p.add_argument('--out', default='outputs/m6')
     a = p.parse_args()
     data, questions = load(a.split)
@@ -107,7 +107,7 @@ def main():
         raise SystemExit('이 평가의 정답은 다른 데이터 스냅샷에서 만들었습니다.')
     records = evaluate(RuleAgent(tools), questions)
     result = dict(agent='rule_baseline', llm=False, questions_version=data['version'], snapshot_sha256=data['snapshot_sha256'],
-                  splits={s: summary([r for r in records if r['split'] == s], questions) for s in ('dev', 'test') if any(r['split'] == s for r in records)}, records=records)
+                  splits={s: summary([r for r in records if r['split'] == s], questions) for s in ('dev', 'test', 'check') if any(r['split'] == s for r in records)}, records=records)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / 'rule_baseline.json').write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')

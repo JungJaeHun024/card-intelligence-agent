@@ -15,6 +15,7 @@ ISSUES = {  # raw CFPB name: Korean gloss, given to the agent so it can map a qu
     'Credit monitoring or identity theft protection services': '신용 모니터링·명의도용 보호', 'Problem with fraud alerts or security freezes': '사기 경보·신용 동결',
     'Unable to get your credit report or credit score': '신용보고서·점수 조회 불가'}
 PRODUCTS = {'General-purpose credit card or charge card': '일반 신용카드', 'Store credit card': '스토어카드'}
+ALIASES = {'issue': {v: k for k, v in ISSUES.items()}, 'product': {v: k for k, v in PRODUCTS.items()}}  # the Korean gloss is accepted for the raw name
 CAVEATS = {
     'no_denominator': '민원 건수는 카드 이용자의 발생률이 아니다.', 'not_causal': '단순 비교이며 원인을 뜻하지 않는다.',
     'company_reported': '처리 결과는 기업이 스스로 분류한 값이다.', 'low_variation': '적시응답은 거의 모두 Yes라 비교에 적합하지 않다.',
@@ -80,6 +81,10 @@ class Tools:
     def compare_year(self, a):
         q = self.span(a)
         before = year_before(a['start_month'], a['end_month'])
+        self.span(a)
+        if before[0] < self.store.query('bounds')[0]['first_month']:
+            hint = f" {a['end_month'][:4]}-{a['start_month'][5:]}~{a['end_month']}를 넣으면 그 전년과 비교한 증감까지 나온다." if a['start_month'][:4] < a['end_month'][:4] else ''
+            raise ToolError('out_of_range', f'비교할 전년 기간 {before[0]}~{before[1]}의 데이터가 없다. 기간에는 최근 쪽만 넣는다. 전년은 자동으로 조회한다.{hint}')
         p = self.span(dict(a, start_month=before[0], end_month=before[1]))
         (t1, n1), (t0, n0) = self.totals(q, a.get('issue')), self.totals(p, a.get('issue'))
         facts = [fact('선택 기간', n1, '건'), fact('전년 같은 기간', n0, '건'), fact('증감', n1 - n0, '건')]
@@ -141,7 +146,7 @@ class Tools:
     def data_status(self, a):
         s, checks = self.snapshot(), self.store.table('phase1/checks.csv', 'python -m src.quality')
         return ([fact('적재된 민원', s['db_rows'], '건'), fact('정합성 점검', len(checks), '개'), fact('실패한 점검', sum(c['failures'] > 0 for c in checks), '개')], ['no_denominator'],
-                {'retrieved_at': s['retrieved_at'], 'published_at': s['published_at'], 'coverage_verified': bool(s['coverage_verified'])})
+                {'이 프로젝트의 수신일': s['retrieved_at'][:10], 'CFPB의 공개일': (s['published_at'] or '')[:10], 'coverage_verified': bool(s['coverage_verified'])})
 
     def snapshot(self):
         rows = self.store.query('snapshot')
@@ -174,11 +179,11 @@ SPAN_KEYS = ('start_month', 'end_month')
 SCHEMAS = {
     'complaint_counts': spec('기간의 민원 건수. 이슈를 주면 전체에서 차지하는 비중도 준다.', SPAN_KEYS, **SPAN, issue=ISSUE, product=PRODUCT),
     'top_issues': spec('기간에 민원이 많은 이슈 순위와 비중.', SPAN_KEYS, **SPAN, product=PRODUCT, limit={'type': 'integer', 'minimum': 1, 'maximum': 15}),
-    'compare_year': spec('기간의 건수와 비중을 전년 같은 달들과 비교.', SPAN_KEYS, **SPAN, issue=ISSUE, product=PRODUCT),
+    'compare_year': spec('기간의 건수와 비중을 전년 같은 달들과 비교. 최근 쪽 기간만 넣으면 전년은 자동으로 조회한다. 예: 2024년 대비 2025년은 2025-01~2025-12.', SPAN_KEYS, **SPAN, issue=ISSUE, product=PRODUCT),
     'weekly_issue': spec('한 이슈의 주간 건수, 평균, 가장 많은 주.', SPAN_KEYS + ('issue',), **SPAN, issue=ISSUE, product=PRODUCT),
     'response_summary': spec('처리 결과(금전적 구제 등)의 비율. 이슈를 생략하면 적시응답 비율도 준다.', SPAN_KEYS, **SPAN, issue=ISSUE, product=PRODUCT),
     'alert_detail': spec('한 이슈의 2025년 주간 경보와 규칙의 보정 상태.', ('issue',), issue=ISSUE),
-    'hypothesis_result': spec('M3 가설 판정. H1 이슈 구성 변화, H2 결제 내역 분쟁 증가가 소수 기업에 한정되지 않는지, H3 이슈별 금전적 구제 차이, H4 경보 규칙.', ('hypothesis',), hypothesis={'type': 'string', 'enum': ['H1', 'H2', 'H3', 'H4']}),
+    'hypothesis_result': spec('M3 가설 판정. H1 이슈 구성 변화, H2 결제 내역 분쟁 증가가 소수 기업에 한정되지 않는지(업계 전반의 추세로 볼 수 있는지), H3 이슈별 금전적 구제 차이, H4 경보 규칙(경보의 의미와 믿을 수 있는 정도).', ('hypothesis',), hypothesis={'type': 'string', 'enum': ['H1', 'H2', 'H3', 'H4']}),
     'data_status': spec('데이터 출처, 수신 시각, 완전성, 정합성 점검 결과.')}
 
 
@@ -196,13 +201,14 @@ def validate(name, args):
     unknown, missing = set(args) - set(p['properties']), set(p['required']) - set(args)
     if unknown or missing:
         raise ToolError('invalid_argument', f'알 수 없는 인자 {len(unknown)}개, 빠진 인자: {", ".join(sorted(missing)) or "없음"}')
+    args = {k: ALIASES[k].get(v, v) if k in ALIASES and isinstance(v, str) else v for k, v in args.items()}
     for key, value in args.items():
         rule = p['properties'][key]
         kind = {'string': str, 'integer': int}[rule['type']]
         if not isinstance(value, kind) or isinstance(value, bool):
             raise ToolError('invalid_argument', f'{key}의 형식이 잘못됐다.')
         if 'enum' in rule and value not in rule['enum']:
-            raise ToolError('unknown_value', f'{key}에 없는 값이다.')
+            raise ToolError('unknown_value', f'{key}에 없는 값이다. 목록의 영문 값을 그대로 쓴다. 이 조건을 빼고 조회하면 다른 질문의 답이 된다.')
         bad_text = 'pattern' in rule and not re.fullmatch(rule['pattern'], value)
         bad_number = kind is int and not rule['minimum'] <= value <= rule['maximum']
         if bad_text or bad_number:
