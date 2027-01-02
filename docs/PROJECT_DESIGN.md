@@ -1,5 +1,7 @@
 # Card Intelligence Platform | project design v0.1
 
+> **이 문서는 개발을 시작할 때 쓴 설계 초안이며 완성된 기능의 목록이 아니다.** 실제로 마친 단계는 M1(데이터 확보와 검증), M3(통계분석), M4(분석 화면), M6(분석 Agent와 평가)이다. M2(PostgreSQL, Docker, 자동 수집)와 M5(이벤트 재생)는 구현하지 않았다. 민원 본문 분석은 CFPB가 본문을 삭제해 제외했다. 바뀐 결정은 [DECISIONS.md](DECISIONS.md)에 있다.
+
 ## 1. Business problem
 A customer experience analyst needs to know which credit-card complaint topics are growing, which have comparatively weak timely response, and which merit investigation. Build a workflow from source acquisition to reproducible prioritization and analyst-reviewed briefing. The previous Card CS Studio handles individual synthetic transaction inquiries; it is a separate service demonstration, not a source of real cardholder transactions.
 
