@@ -5,7 +5,7 @@ try:
     from src.dashboard import app as D
 except ImportError:
     raise unittest.SkipTest('install requirements-dashboard.txt to run these')
-from src.dashboard.data import DataMissing, Store, period, year_before
+from src.dashboard.data import Store, period, year_before
 from src.pipeline import ROOT, ingest_snapshot
 from src.snapshot import extract
 from tests import test_snapshot as T
