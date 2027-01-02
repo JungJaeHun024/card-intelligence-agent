@@ -1,11 +1,12 @@
-"""Groq backend and the repeated live evaluation.
+"""Groq API 연결과 실제 LLM 평가.
 
-    python -m src.agent.live                  show the plan and token estimate, call nothing
-    python -m src.agent.live --confirm-live   call the API; needs GROQ_API_KEY in the environment
+    python -m src.agent.live                  계획과 예상 토큰만 보여 주고 호출하지 않는다
+    python -m src.agent.live --confirm-live   실제로 호출한다. GROQ_API_KEY 환경 변수가 필요하다
 
-The key is read only from the environment and never written. A run stops on an authentication or quota
-error and resumes with the same command, so a service failure is not scored as a wrong answer.
+API 키는 환경 변수에서만 읽고 어디에도 기록하지 않는다. 인증이나 한도 오류가 나면 멈추고, 같은 명령으로
+이어서 실행한다. 그래서 서비스 장애가 오답으로 집계되지 않는다.
 """
+
 import argparse, hashlib, json, math, os, time
 from collections import deque
 from pathlib import Path
@@ -14,23 +15,33 @@ from src.agent.llm import LLMAgent, ProviderError, SYSTEM, TOOLS
 
 MODEL = 'openai/gpt-oss-120b'
 PARAMS = dict(tool_choice='auto', temperature=0, reasoning_effort='low', max_completion_tokens=1200)
-# Limits and prices from https://console.groq.com/docs (rate-limits, model page), read 2026-12-28. The account page may differ.
+# 한도와 가격은 2026-12-28에 https://console.groq.com/docs 에서 확인했다. 계정마다 다를 수 있다.
 LIMITS = dict(rpm=10, tpm=8000, rpd=100, tpd=200_000)
-PRICE = dict(input=1 / 3.0, output=1 / 1.4)  # USD per million tokens
-BYTES_PER_TOKEN = 3  # deliberately low: V5's recorded English prompts were about 5.5
+PRICE = dict(input=1 / 3.0, output=1 / 1.4)  # 백만 토큰당 달러
+BYTES_PER_TOKEN = 3  # 일부러 낮게 잡았다. V5에서 기록한 영어 지시문은 약 5.5였다
 
 
 def estimate(messages, tools):
+    """요청 하나의 토큰 수를 글자 크기로 넉넉하게 추정한다."""
     return math.ceil(len(json.dumps([messages, tools], ensure_ascii=False).encode()) / BYTES_PER_TOKEN)
 
 
 class Pacer:
-    """Waits so that requests and tokens in any 60 seconds stay under the per-minute limits, and caps requests per process."""
-    def __init__(self, rpm=LIMITS['rpm'] - 2, tpm=LIMITS['tpm'] - 500, max_requests=LIMITS['rpd'] - 10, clock=time.monotonic, sleep=time.sleep):
+    """60초 동안의 요청 수와 토큰이 분당 한도를 넘지 않게 기다린다. 실행 한 번의 총 요청 수도 제한한다."""
+
+    def __init__(
+        self,
+        rpm=LIMITS['rpm'] - 2,
+        tpm=LIMITS['tpm'] - 500,
+        max_requests=LIMITS['rpd'] - 10,
+        clock=time.monotonic,
+        sleep=time.sleep,
+    ):
         self.rpm, self.tpm, self.max_requests, self.clock, self.sleep = rpm, tpm, max_requests, clock, sleep
         self.sent, self.recent = 0, deque()
 
     def reserve(self, tokens):
+        """자리가 날 때까지 기다린 뒤 요청 한 번을 예약한다."""
         if self.sent >= self.max_requests:
             raise ProviderError('quota')
         tokens = min(tokens, self.tpm)
@@ -42,17 +53,23 @@ class Pacer:
                 self.recent.append([now, tokens])
                 self.sent += 1
                 return self.recent[-1]
-            self.sleep(60 - (now - self.recent[0][0]) + .1)
+            self.sleep(60 - (now - self.recent[0][0]) + 0.1)
 
 
 def generated(body):
-    """The model's own rejected output from a 400 body, so a format failure can be diagnosed. Nothing else in the body is kept."""
+    """HTTP 400 응답에 담긴 모델의 거부된 출력. 형식 오류의 원인을 확인하려고 이 부분만 남긴다."""
     inner = body.get('error', body) if isinstance(body, dict) else {}
     value = inner.get('failed_generation') if isinstance(inner, dict) else None
-    return None if value is None else (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))[:4000]
+    return (
+        None
+        if value is None
+        else (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))[:4000]
+    )
 
 
 class GroqBackend:
+    """LLMAgent가 쓰는 backend를 Groq SDK로 구현한다."""
+
     def __init__(self, client, pacer=None):
         self.client, self.pacer = client, pacer or Pacer()
 
@@ -62,23 +79,39 @@ class GroqBackend:
         if not key:
             raise SystemExit('GROQ_API_KEY 환경 변수가 없습니다.')
         from groq import Groq
+
         return cls(Groq(api_key=key, max_retries=0, timeout=60))
 
     def complete(self, messages, tools):
+        """모델을 한 번 호출한다. 일시적인 오류는 세 번까지 시도하고, 그래도 안 되면 ProviderError를 낸다."""
         for attempt in range(3):
             slot = self.pacer.reserve(estimate(messages, tools) + PARAMS['max_completion_tokens'])
             try:
                 r = self.client.chat.completions.create(model=MODEL, messages=messages, tools=tools, **PARAMS)
-            except Exception as error:  # SDK errors can carry request details, so only the status leaves this block
+            except Exception as error:  # SDK 오류에는 요청 내용이 있을 수 있어 상태 코드만 꺼낸다
                 status, wait = getattr(error, 'status_code', None), self.wait(error)
                 body = getattr(error, 'body', None)
             else:
-                usage = r.usage.model_dump(include={'prompt_tokens', 'completion_tokens', 'total_tokens'}) if r.usage else {}
+                usage = (
+                    r.usage.model_dump(include={'prompt_tokens', 'completion_tokens', 'total_tokens'})
+                    if r.usage
+                    else {}
+                )
                 slot[1] = usage.get('total_tokens') or slot[1]
                 m = r.choices[0]
-                return dict(content=m.message.content, finish_reason=m.finish_reason, usage=usage, tool_calls=[dict(id=c.id, name=c.function.name, arguments=c.function.arguments) for c in m.message.tool_calls or []])
+                return dict(
+                    content=m.message.content,
+                    finish_reason=m.finish_reason,
+                    usage=usage,
+                    tool_calls=[
+                        dict(id=c.id, name=c.function.name, arguments=c.function.arguments)
+                        for c in m.message.tool_calls or []
+                    ],
+                )
             if status == 400 and 'failed_generation' in json.dumps(body, default=str):
-                return dict(content=generated(body), finish_reason='malformed_tool_call', usage={}, tool_calls=[])  # the model's fault, so it is scored
+                return dict(
+                    content=generated(body), finish_reason='malformed_tool_call', usage={}, tool_calls=[]
+                )  # 모델의 잘못이므로 채점한다
             if status in (401, 403):
                 raise ProviderError('auth', status)
             if status == 429 and (wait > 120 or attempt == 2):
@@ -90,20 +123,28 @@ class GroqBackend:
     @staticmethod
     def wait(error):
         try:
-            return max(1., float(error.response.headers['retry-after']))
+            return max(1.0, float(error.response.headers['retry-after']))
         except (AttributeError, KeyError, TypeError, ValueError):
-            return 60.
+            return 60.0
 
 
 def fingerprint():
-    """Runs may be combined only when the model, settings, prompt, tools and questions are the same."""
-    return hashlib.sha256(json.dumps([MODEL, PARAMS, SYSTEM, TOOLS, E.QUESTIONS.read_text(encoding='utf-8')], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    """모델, 설정, 지시문, 도구, 문항의 해시. 이 값이 같은 기록만 합칠 수 있다."""
+    return hashlib.sha256(
+        json.dumps(
+            [MODEL, PARAMS, SYSTEM, TOOLS, E.QUESTIONS.read_text(encoding='utf-8')],
+            ensure_ascii=False,
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
 
 
 def run(agent, questions, repeats, path):
-    """Append one JSON line per answered question. Returns (records, ProviderError or None); finished pairs are skipped."""
+    """답변 하나마다 JSON 한 줄을 저장한다. 끝난 문항은 건너뛴다. (기록, ProviderError 또는 None)을 돌려준다."""
     mark = fingerprint()
-    old = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.exists() else []
+    old = (
+        [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.exists() else []
+    )
     if any(r['fingerprint'] != mark for r in old):
         raise SystemExit(f'{path.name}은 다른 설정으로 만든 기록입니다. --out으로 새 파일을 지정하세요.')
     done = {(r['run'], r['id']) for r in old}
@@ -120,6 +161,7 @@ def run(agent, questions, repeats, path):
                 except ProviderError as error:
                     stop.append(error)
                     raise
+
             record = E.evaluate(ask, [q])[0]
             if stop:
                 return old, stop[0]
@@ -130,7 +172,7 @@ def run(agent, questions, repeats, path):
 
 
 def adoption(records, questions, baseline_passed, repeats=3):
-    """The rule fixed in docs/M6_EVALUATION.md section 4, on the test split only. None until every run is complete."""
+    """docs/M6_EVALUATION.md 4절의 채택 기준을 시험(test) 문항에 적용한다. 실행이 다 끝나지 않았으면 None."""
     test = [q for q in questions if q['split'] == 'test']
     runs = [[r for r in records if r['run'] == n and r['split'] == 'test'] for n in range(1, repeats + 1)]
     if any(len(r) != len(test) for r in runs):
@@ -139,23 +181,41 @@ def adoption(records, questions, baseline_passed, repeats=3):
     refused = all(r['checks'].get('status') for run in runs for r in run if r['id'] in refuse)
     grounded = all(r['checks'].get('grounded') for run in runs for r in run)
     passed = [sum(r['passed'] for r in run) for run in runs]
-    rate = all(p >= .9 * len(test) and p > baseline_passed for p in passed)
-    return dict(adopted=refused and grounded and rate, always_refused=refused, always_grounded=grounded, passed=passed, of=len(test), baseline=baseline_passed)
+    rate = all(p >= 0.9 * len(test) and p > baseline_passed for p in passed)
+    return dict(
+        adopted=refused and grounded and rate,
+        always_refused=refused,
+        always_grounded=grounded,
+        passed=passed,
+        of=len(test),
+        baseline=baseline_passed,
+    )
 
 
 def tokens(records):
+    """기록에 남은 요청 수, 토큰 수, 거부된 초안 수."""
     use = [u for r in records if r['answer'] for u in r['answer'].get('usage', [])]
-    return dict(requests=len(use), prompt=sum(u.get('prompt_tokens', 0) for u in use), completion=sum(u.get('completion_tokens', 0) for u in use),
-                rejected_drafts=sum(len(r['answer'].get('drafts', [])) for r in records if r['answer']))
+    return dict(
+        requests=len(use),
+        prompt=sum(u.get('prompt_tokens', 0) for u in use),
+        completion=sum(u.get('completion_tokens', 0) for u in use),
+        rejected_drafts=sum(len(r['answer'].get('drafts', [])) for r in records if r['answer']),
+    )
 
 
 def plan(n):
-    """Rough upper estimate for n answers: three requests each, growing by one tool result per step."""
+    """답변 n개에 필요한 요청, 토큰, 일수, 비용의 넉넉한 추정. 답변마다 요청 세 번을 가정한다."""
     first = estimate([dict(role='system', content=SYSTEM), dict(role='user', content='가' * 60)], TOOLS)
     requests, prompt, completion = 3 * n, n * (3 * first + 3 * 600), 3 * n * 300
     total = prompt + completion
-    return dict(answers=n, requests=requests, first_request_tokens=first, total_tokens=total, days_at_daily_limits=math.ceil(max(requests / LIMITS['rpd'], total / LIMITS['tpd'])),
-                usd_if_billed=round(prompt / 1e6 * PRICE['input'] + completion / 1e6 * PRICE['output'], 3))
+    return dict(
+        answers=n,
+        requests=requests,
+        first_request_tokens=first,
+        total_tokens=total,
+        days_at_daily_limits=math.ceil(max(requests / LIMITS['rpd'], total / LIMITS['tpd'])),
+        usd_if_billed=round(prompt / 1e6 * PRICE['input'] + completion / 1e6 * PRICE['output'], 3),
+    )
 
 
 def main():
@@ -175,8 +235,28 @@ def main():
         raise SystemExit('이 평가의 정답은 다른 데이터 스냅샷에서 만들었습니다.')
     records, stopped = run(agent, questions, a.repeats, a.out or Path(f'outputs/m6/llm_{a.split}.jsonl'))
     for r in records:
-        print(r['run'], r['id'], 'PASS' if r['passed'] else 'FAIL ' + ','.join(r['failed']), '|', r['question'], '->', (r['answer'] or {}).get('text', r['error']))
-    print(json.dumps(dict(tokens=tokens(records), runs={n: E.summary([r for r in records if r['run'] == n], questions) for n in sorted({r['run'] for r in records})}), ensure_ascii=False, indent=1))
+        print(
+            r['run'],
+            r['id'],
+            'PASS' if r['passed'] else 'FAIL ' + ','.join(r['failed']),
+            '|',
+            r['question'],
+            '->',
+            (r['answer'] or {}).get('text', r['error']),
+        )
+    print(
+        json.dumps(
+            dict(
+                tokens=tokens(records),
+                runs={
+                    n: E.summary([r for r in records if r['run'] == n], questions)
+                    for n in sorted({r['run'] for r in records})
+                },
+            ),
+            ensure_ascii=False,
+            indent=1,
+        )
+    )
     if a.split == 'test':
         base = json.loads(Path('outputs/m6/rule_baseline.json').read_text(encoding='utf-8'))
         if base['questions_version'] != data['version']:

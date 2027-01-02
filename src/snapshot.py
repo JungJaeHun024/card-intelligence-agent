@@ -1,9 +1,10 @@
-"""Extract a closed-period credit-card cohort from the official CFPB bulk file.
+"""CFPB 전체 파일에서 정해진 기간의 신용카드 민원만 추출한다.
 
-Download https://files.consumerfinance.gov/ccdb/complaints.csv.zip yourself, then run this on it.
-There is no downloader here: on 2026-12-28 the CFPB CDN answered this project's own client with
-HTTP 403, and filtered CSV exports are limited to 100,000 rows, which is fewer than 2024-2025 holds.
+https://files.consumerfinance.gov/ccdb/complaints.csv.zip 을 직접 내려받은 뒤 실행한다.
+자동 다운로드는 없다. 2026-12-28에 CFPB 서버가 이 프로젝트의 요청을 HTTP 403으로 거부했고, 필터 CSV는
+100,000행까지만 받을 수 있어 2024~2025년 전체를 담지 못한다.
 """
+
 import argparse, csv, hashlib, json, os, zipfile, zlib
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -11,17 +12,32 @@ from pathlib import Path
 SOURCE_URL = 'https://files.consumerfinance.gov/ccdb/complaints.csv.zip'
 MEMBER = 'complaints.csv'
 PRODUCT = 'Credit card'
-# Exact header observed on 2026-12-28. Any difference is schema drift and stops extraction.
-HEADER = ['Date received', 'Product', 'Sub-product', 'Issue', 'Sub-issue', 'Company public response',
-          'Company', 'State', 'ZIP code', 'Tags', 'Submitted via', 'Date sent to company',
-          'Company response to consumer', 'Timely response?', 'Complaint ID']
+# 2026-12-28에 확인한 헤더. 하나라도 다르면 형식이 바뀐 것으로 보고 멈춘다.
+HEADER = [
+    'Date received',
+    'Product',
+    'Sub-product',
+    'Issue',
+    'Sub-issue',
+    'Company public response',
+    'Company',
+    'State',
+    'ZIP code',
+    'Tags',
+    'Submitted via',
+    'Date sent to company',
+    'Company response to consumer',
+    'Timely response?',
+    'Complaint ID',
+]
 
 
 class SnapshotError(RuntimeError):
-    """The source file does not match the data contract."""
+    """원천 파일이 약속한 형식과 다르다."""
 
 
 def sha256(path):
+    """파일의 SHA-256."""
     h = hashlib.sha256()
     with open(path, 'rb') as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b''):
@@ -30,14 +46,15 @@ def sha256(path):
 
 
 def utc(timestamp):
+    """유닉스 시각을 UTC ISO 문자열로 바꾼다."""
     return datetime.fromtimestamp(timestamp, timezone.utc).isoformat(timespec='seconds')
 
 
 def filter_lines(source, target, start, end):
-    """Copy the header and matching records byte for byte. Returns (records scanned, copied).
+    """헤더와 조건에 맞는 줄을 바이트 그대로 복사한다. (읽은 줄 수, 복사한 줄 수)를 돌려준다.
 
-    The bulk file has one record per line starting with an unquoted ISO date, so the filter works
-    on raw bytes instead of parsing 20 million rows. Lines breaking that assumption are errors.
+    전체 파일은 한 줄에 한 건이고 따옴표 없는 ISO 날짜로 시작한다. 그래서 2천만 행을 CSV로 해석하지 않고
+    바이트만 비교한다. 이 전제에 어긋나는 줄이 나오면 오류로 멈춘다.
     """
     header = source.readline()
     if next(csv.reader([header.decode('utf-8-sig')])) != HEADER:
@@ -58,7 +75,7 @@ def filter_lines(source, target, start, end):
 
 
 def count_valid(path):
-    """Parse the extract with a real CSV reader; every row needs 15 fields and a unique ID."""
+    """추출본을 CSV로 다시 읽어 모든 행이 15개 필드이고 민원 ID가 겹치지 않는지 확인한다."""
     ids, rows = set(), 0
     with open(path, encoding='utf-8-sig', newline='') as f:
         reader = csv.reader(f)
@@ -74,10 +91,10 @@ def count_valid(path):
 
 
 def extract(zip_path, out_root, start, end, api_count=None):
-    """Write out_root/<retrieval time>/{cohort CSV, manifest.json} and return that folder.
+    """추출 CSV와 manifest.json을 out_root/<수신 시각>/에 저장하고 (폴더, manifest)를 돌려준다.
 
-    api_count is the total the CFPB search page or API shows for the same filter. Without it the
-    extract is usable but its coverage stays unverified.
+    api_count는 CFPB 검색 화면이나 API가 같은 조건에서 보여 준 총건수다. 없어도 추출은 되지만 완전성은
+    '미확인'으로 남는다.
     """
     if start > end:
         raise ValueError('start > end')
@@ -90,7 +107,7 @@ def extract(zip_path, out_root, start, end, api_count=None):
     try:
         with zipfile.ZipFile(zip_path) as archive:
             member = archive.getinfo(MEMBER)
-            # Reading to the end also makes zipfile verify the member's CRC.
+            # 끝까지 읽으면 zipfile이 파일의 CRC도 확인한다.
             with archive.open(member) as source, open(partial, 'wb') as sink:
                 scanned, copied = filter_lines(source, sink, start, end)
     except (zipfile.BadZipFile, zlib.error, EOFError, KeyError) as error:
@@ -104,17 +121,29 @@ def extract(zip_path, out_root, start, end, api_count=None):
         raise SnapshotError(f'{copied} lines copied but {rows} records parsed')
     partial.replace(target)
     manifest = {
-        'source_url': SOURCE_URL, 'retrieved_at': utc(retrieved), 'published_at': datetime(*member.date_time).isoformat(),
-        'zip_bytes': zip_path.stat().st_size, 'zip_sha256': sha256(zip_path), 'records_scanned': scanned,
-        'product': PRODUCT, 'start': start.isoformat(), 'end': end.isoformat(),
-        'file': target.name, 'rows': rows, 'sha256': sha256(target),
-        'api_count': api_count, 'coverage_verified': api_count == rows}
+        'source_url': SOURCE_URL,
+        'retrieved_at': utc(retrieved),
+        'published_at': datetime(*member.date_time).isoformat(),
+        'zip_bytes': zip_path.stat().st_size,
+        'zip_sha256': sha256(zip_path),
+        'records_scanned': scanned,
+        'product': PRODUCT,
+        'start': start.isoformat(),
+        'end': end.isoformat(),
+        'file': target.name,
+        'rows': rows,
+        'sha256': sha256(target),
+        'api_count': api_count,
+        'coverage_verified': api_count == rows,
+    }
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     return out, manifest
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument('zip', help='complaints.csv.zip downloaded from ' + SOURCE_URL)
     parser.add_argument('--start', type=date.fromisoformat, default=date(2024, 1, 1))
     parser.add_argument('--end', type=date.fromisoformat, default=date(2025, 12, 31), help='inclusive')

@@ -1,5 +1,6 @@
 import json, tempfile, unittest
 from pathlib import Path
+
 try:
     from src.dashboard import app as D
 except ImportError:
@@ -23,14 +24,20 @@ def text(component):
 
 class SyntheticDashboardTest(unittest.TestCase):
     """Synthetic rows only."""
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         root = Path(cls.tmp.name)
         helper = T.SnapshotTest()
         helper.root = root
-        rows = [T.row(1, '2024-03-05', issue='A'), T.row(2, '2025-03-04', issue='A'), T.row(3, '2025-03-05', issue='A', timely='No'),
-                T.row(4, '2025-03-20', issue='B'), T.row(5, '2025-04-30', issue='B')]
+        rows = [
+            T.row(1, '2024-03-05', issue='A'),
+            T.row(2, '2025-03-04', issue='A'),
+            T.row(3, '2025-03-05', issue='A', timely='No'),
+            T.row(4, '2025-03-20', issue='B'),
+            T.row(5, '2025-04-30', issue='B'),
+        ]
         rows[1][12] = 'Closed with monetary relief'
         rows[4][12] = 'In progress'
         folder, _ = extract(helper.zip(rows), root / 'raw', T.START, T.END, 5)
@@ -46,7 +53,9 @@ class SyntheticDashboardTest(unittest.TestCase):
         return self.store.query(name, start=start, end=end, **{'product': '', **kw})
 
     def test_totals_and_denominators(self):
-        self.assertEqual(self.q('totals')[0], dict(complaints=4, relief=1, closed=3, timely=3, timely_known=4))
+        self.assertEqual(
+            self.q('totals')[0], dict(complaints=4, relief=1, closed=3, timely=3, timely_known=4)
+        )
         self.assertEqual(self.q('totals', product='missing')[0]['complaints'], 0)
 
     def test_parts_add_up(self):
@@ -56,7 +65,10 @@ class SyntheticDashboardTest(unittest.TestCase):
 
     def test_weekly_keeps_zero_weeks_and_only_complete_ones(self):
         weeks = self.q('weekly_issue', '2025-03', '2025-03', issue='A')
-        self.assertEqual([(r['week'], r['complaints']) for r in weeks], [('2025-03-03', 2), ('2025-03-10', 0), ('2025-03-17', 0), ('2025-03-24', 0)])
+        self.assertEqual(
+            [(r['week'], r['complaints']) for r in weeks],
+            [('2025-03-03', 2), ('2025-03-10', 0), ('2025-03-17', 0), ('2025-03-24', 0)],
+        )
 
     def test_dates(self):
         self.assertEqual(period('2024-02', '2024-02'), ('2024-02-01', '2024-02-29'))
@@ -66,7 +78,9 @@ class SyntheticDashboardTest(unittest.TestCase):
     def test_overview_compares_with_the_same_months_a_year_earlier(self):
         page = text(D.render(self.store, '/', '2025-03', '2025-04', '', None))
         self.assertIn('+300.0% · 전년 동기 2024-03~2024-04', page)
-        self.assertIn('전년 동기 데이터 없음', text(D.render(self.store, '/', '2024-03', '2024-04', '', None)))
+        self.assertIn(
+            '전년 동기 데이터 없음', text(D.render(self.store, '/', '2024-03', '2024-04', '', None))
+        )
 
     def test_states(self):
         page = lambda *a, s=self.store: text(D.render(s, *a))
@@ -86,6 +100,7 @@ class SyntheticDashboardTest(unittest.TestCase):
         class Broken(Store):
             def query(self, *a, **k):
                 raise RuntimeError('secret path')
+
         with self.assertLogs(level='ERROR'):
             page = text(D.render(Broken(), '/', '2025-03', '2025-03', '', None))
         self.assertIn('화면을 만들지 못했습니다', page)
@@ -93,14 +108,35 @@ class SyntheticDashboardTest(unittest.TestCase):
 
     def test_ask_page_and_failures(self):
         from src.agent.llm import ProviderError
+
         self.assertIn('꺼져 있습니다', text(D.ask_page(None)))
-        turn = dict(question='그럼 2024년은?', understood='2024년 민원은?', status='answered', reason=None, text='답', calls=[dict(name='complaint_counts', args={'start_month': '2024-01'}, ok=True, facts=[dict(name='민원', value=1951, unit='건')])])
+        turn = dict(
+            question='그럼 2024년은?',
+            understood='2024년 민원은?',
+            status='answered',
+            reason=None,
+            text='답',
+            calls=[
+                dict(
+                    name='complaint_counts',
+                    args={'start_month': '2024-01'},
+                    ok=True,
+                    facts=[dict(name='민원', value=1951, unit='건')],
+                )
+            ],
+        )
         shown = text(D.turn_view(turn))
         for part in ('그럼 2024년은?', '이렇게 이해했습니다: 2024년 민원은?', '1,951건', '2024-01'):
             self.assertIn(part, shown)
-        self.assertIn('답변하지 않음 · 미래 예측 요구', text(D.turn_view(dict(turn, status='abstained', reason='no_forecast', calls=[]))))
+        self.assertIn(
+            '답변하지 않음 · 미래 예측 요구',
+            text(D.turn_view(dict(turn, status='abstained', reason='no_forecast', calls=[]))),
+        )
 
-        self.assertNotIn('답변하지 않음', text(D.turn_view(dict(turn, status='abstained', reason='needs_period', calls=[]))))
+        self.assertNotIn(
+            '답변하지 않음',
+            text(D.turn_view(dict(turn, status='abstained', reason='needs_period', calls=[]))),
+        )
         self.assertIn('안녕하세요', text(D.ask_page(True)))
         self.assertIn('1,951건', text(D.ask_page(True, [turn])))
 
@@ -109,6 +145,7 @@ class SyntheticDashboardTest(unittest.TestCase):
                 if isinstance(turn_or_error, Exception):
                     raise turn_or_error
                 return turn_or_error
+
         turn_or_error = turn
         self.assertEqual(D.answer(Chat(), '질문', [turn]), ([turn, turn], D.no_update, ''))
         self.assertIs(D.answer(Chat(), ' ', None)[0], D.no_update)
@@ -122,21 +159,30 @@ class SyntheticDashboardTest(unittest.TestCase):
     def test_read_only(self):
         import sqlite3
         from unittest import mock
-        with mock.patch.dict('src.dashboard.data.QUERIES', {'write': 'DELETE FROM complaints'}), self.assertRaises(sqlite3.OperationalError):
+
+        with (
+            mock.patch.dict('src.dashboard.data.QUERIES', {'write': 'DELETE FROM complaints'}),
+            self.assertRaises(sqlite3.OperationalError),
+        ):
             self.store.query('write')
 
 
 REAL = Store(ROOT / 'data/complaints.db', ROOT / 'outputs', ROOT / 'legacy')
 
 
-@unittest.skipUnless(REAL.db.exists() and (REAL.outputs / 'm3/results.json').exists(), 'real data has not been loaded')
+@unittest.skipUnless(
+    REAL.db.exists() and (REAL.outputs / 'm3/results.json').exists(), 'real data has not been loaded'
+)
 class RealDataReconciliationTest(unittest.TestCase):
     """Real CFPB data: dashboard SQL against the independently produced Phase 1 and M3 files."""
+
     def test_matches_phase1_and_m3(self):
         full = dict(start='2024-01-01', end='2025-12-31', product='')
         phase1 = {r['month']: r['complaints'] for r in REAL.table('phase1/monthly_volume.csv', '')}
         self.assertEqual({r['month']: r['complaints'] for r in REAL.query('monthly', **full)}, phase1)
-        year = {r['issue']: r['complaints'] for r in REAL.query('issue_mix', **dict(full, start='2025-01-01'))}
+        year = {
+            r['issue']: r['complaints'] for r in REAL.query('issue_mix', **dict(full, start='2025-01-01'))
+        }
         self.assertEqual(year, {r['issue']: r['n_2025'] for r in REAL.table('phase1/issue_by_year.csv', '')})
         relief = {r['issue']: r['relief'] for r in REAL.table('m3/h3_relief_by_issue.csv', '')}
         self.assertEqual(REAL.query('totals', **full)[0]['relief'], sum(relief.values()))
@@ -144,15 +190,29 @@ class RealDataReconciliationTest(unittest.TestCase):
             r = {x['response']: x['issue_complaints'] for x in REAL.query('responses', issue=issue, **full)}
             self.assertEqual(r['Closed with monetary relief'], relief[issue])
         series = [r for r in REAL.table('m3/h4_series.csv', '') if r['issue'] == 'Fees or interest']
-        self.assertEqual([(r['week'], r['complaints']) for r in REAL.query('weekly_issue', issue='Fees or interest', **full)], [(r['week'][:10], r['complaints']) for r in series])
+        self.assertEqual(
+            [
+                (r['week'], r['complaints'])
+                for r in REAL.query('weekly_issue', issue='Fees or interest', **full)
+            ],
+            [(r['week'][:10], r['complaints']) for r in series],
+        )
 
     def test_every_page_renders_and_names_no_company(self):
         import sqlite3
+
         db = sqlite3.connect(REAL.db)
-        companies = [r[0] for r in db.execute('SELECT company FROM complaints GROUP BY 1 ORDER BY count(*) DESC LIMIT 100')]
+        companies = [
+            r[0]
+            for r in db.execute('SELECT company FROM complaints GROUP BY 1 ORDER BY count(*) DESC LIMIT 100')
+        ]
         issues = [r['issue'] for r in REAL.query('issues')]
         db.close()
-        states = [(p, '2025-01', '2025-12', '', issues[0]) for p in D.RENDER] + [(p, '2024-01', '2024-01', 'Store credit card', i) for p in ('/issues', '/statistics') for i in issues]
+        states = [(p, '2025-01', '2025-12', '', issues[0]) for p in D.RENDER] + [
+            (p, '2024-01', '2024-01', 'Store credit card', i)
+            for p in ('/issues', '/statistics')
+            for i in issues
+        ]
         for state in states:
             page = D.render(REAL, *state)
             words = text(page)

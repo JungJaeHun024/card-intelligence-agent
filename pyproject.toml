@@ -1,0 +1,7 @@
+# 코드 모양만 정하는 설정이다: ruff format src tests eval
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.format]
+quote-style = "preserve"
